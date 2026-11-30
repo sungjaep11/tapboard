@@ -13,7 +13,10 @@ async function app(restSeconds = 3, standalone = false) {
   function element() {
     const listeners = new Map(), classes = new Set();
     return {
-      value: '', textContent: '', innerHTML: '', disabled: false, hidden: false,
+      get value() {return this._value || '';},
+      set value(value) {this._value = String(value); this.selectionStart = this.selectionEnd = this._value.length;},
+      get valueAsNumber() {return this.value === '' ? NaN : Number(this.value);},
+      textContent: '', innerHTML: '', disabled: false, hidden: false,
       checked: false, children: [], style: {}, selectionStart: 0, selectionEnd: 0,
       classList: {toggle(name, enabled) {if (enabled) classes.add(name); else classes.delete(name);}},
       append(...children) {this.children.push(...children);},
@@ -23,7 +26,10 @@ async function app(restSeconds = 3, standalone = false) {
         if (!listeners.has(type)) listeners.set(type, []);
         listeners.get(type).push(listener);
       },
-      dispatch(type, data = {}) {for (const listener of listeners.get(type) || []) listener(data);},
+      dispatch(type, data = {}) {
+        const event = {target: this, currentTarget: this, preventDefault() {}, ...data};
+        for (const listener of listeners.get(type) || []) listener(event);
+      },
       click() {if (!this.disabled) return this.onclick?.();},
       focus() {document.activeElement = this; this.dispatch('focus');},
       showModal() {}, close() {}, remove() {}
@@ -41,7 +47,9 @@ async function app(restSeconds = 3, standalone = false) {
     getElementById: id => elements.get(id) || null,
     createElement: element, createDocumentFragment: element, body: element()
   });
-  for (const [id, value] of Object.entries({condition: 'Tapboard+', trialKind: 'measured', language: 'en', restSeconds: String(restSeconds)})) elements.get(id).value = value;
+  for (const [id, value] of Object.entries({protocol: 'single', studyCondition: 'C', convSource: 'native',
+    mapCondition: 'C', mapKind: 'measured', paragraphCount: '1', pitchMm: '19.5',
+    condition: 'Tapboard+', trialKind: 'measured', language: 'en', restSeconds: String(restSeconds)})) elements.get(id).value = value;
   class ClockDate extends Date {
     constructor(...args) {super(...(args.length ? args : [ClockDate.now()]));}
     static now() {return epoch + now - 10000;}
@@ -56,12 +64,12 @@ async function app(restSeconds = 3, standalone = false) {
     setTimeout() {}, addEventListener() {}
   });
   context.window = context;
-  const files = ['metrics.js', 'touch.js', 'app.js'];
+  const files = ['metrics.js', 'touch.js', 'phrases.js', 'paragraph.js', 'convboard.js', 'maps.js', 'protocol.js', 'app.js'];
   const bundled = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
   if (standalone) assert.equal(bundled.length, files.length);
   for (const [index, file] of files.entries()) {
     const source = fs.readFileSync(path.join(dist, file), 'utf8');
-    if (standalone) assert.equal(bundled[index].replaceAll('\r\n', '\n'), source.replaceAll('\r\n', '\n'), `${file} must be rebuilt into tapboard-test.html`);
+    if (standalone) assert.ok(bundled[index].replaceAll('\r\n', '\n') === source.replaceAll('\r\n', '\n'), `${file} must be rebuilt into tapboard-test.html`);
     await vm.runInContext(standalone ? bundled[index] : source, context, {filename: file});
   }
   const read = expression => vm.runInContext(expression, context);
@@ -216,4 +224,33 @@ test('the current standalone bundle defers a hidden-tab cue without restarting t
   assert.equal(page.read('active.participantStartMs'), 5000);
   assert.equal(page.read('active.cueMs'), 9100);
   assert.equal(page.read('summary(active, time()).instructed_rest_ms'), 4100);
+});
+
+test('free practice remains editable before logging and after a finished trial', async () => {
+  const page = await app(0);
+  const input = page.get('typing');
+  assert.equal(page.read('phase'), 'ready');
+  assert.equal(input.disabled, false);
+  input.value = 'practice';
+  input.dispatch('input', {inputType: 'insertText', isComposing: false});
+  assert.equal(input.value, 'practice');
+  assert.equal(page.read('active'), null);
+  input.dispatch('keydown', {key: 'Enter', repeat: false});
+  assert.equal(page.read('phraseIndex'), 1);
+  assert.equal(input.value, '');
+  await page.click('start');
+  assert.equal(input.disabled, true);
+  await page.click('begin');
+  await page.tick(300);
+  input.value = 'recorded';
+  input.dispatch('input', {inputType: 'insertText', isComposing: false});
+  await page.click('finish');
+  assert.equal(page.read('records[0].text'), 'recorded');
+  assert.equal(input.disabled, false);
+  input.value = 'more practice';
+  input.dispatch('input', {inputType: 'insertText', isComposing: false});
+  assert.equal(page.read('phase'), 'ready');
+  assert.equal(page.read('active'), null);
+  assert.equal(page.read('records[0].text'), 'recorded');
+  assert.equal(input.value, 'more practice');
 });

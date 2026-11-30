@@ -20,7 +20,8 @@ namespace TapBoard
         }
         internal readonly double TapDistancePixels = Number("TapDistancePixels", 60, 1, 1000);
         // Limit distinct non-modifier keys; held modifiers have separate ownership.
-        internal readonly int MaxActiveKeys = Integer("MaxActiveKeys", 2, 1, 10);
+        internal readonly int MaxActiveKeys = Integer("MaxActiveKeys", 3, 1, 10);
+        internal readonly int RepeatDelayMs = Integer("RepeatDelayMs", 450, 1, 5000);
         internal readonly int RepeatIntervalMs = Integer("RepeatIntervalMs", 100, 10, 2000);
         // Debounce consecutive accepted taps on one key; zero disables this policy.
         internal readonly int SameKeyMinIntervalMs = Integer("SameKeyMinIntervalMs", 100, 0, 1000);
@@ -34,6 +35,7 @@ namespace TapBoard
         internal readonly double InputGain = Number("InputGain", 0.12, 0, 1);
         internal readonly double TouchDurationSeconds = Number("TouchDurationMs", 70, 1, 1000) / 1000;
         internal readonly double InputDurationSeconds = Number("InputDurationMs", 60, 1, 1000) / 1000;
+        internal readonly bool DirectStudy = !string.Equals(Text("ExperimentConnection"), "file", StringComparison.OrdinalIgnoreCase);
         internal readonly bool ExperimentLogging = Boolean("ExperimentLogging", false);
         internal readonly bool TraceTouches = Boolean("TraceTouches", false);
         internal readonly bool FilterTouchMouse = Boolean("FilterTouchMouse", true);
@@ -43,7 +45,13 @@ namespace TapBoard
         internal readonly string KeyboardDisplay = Text("KeyboardDisplay");
         internal readonly double DisplayWidthMm = Number("DisplayWidthMm", 0, 0, 5000);
         private static string Text(string name)
-        { return System.Configuration.ConfigurationManager.AppSettings[name] ?? ""; }
+        {
+#if CONVBOARD
+            return ConvBoardConfiguration.Get(name);
+#else
+            return System.Configuration.ConfigurationManager.AppSettings[name] ?? "";
+#endif
+        }
         private static bool Boolean(string name, bool fallback)
         { bool value; return bool.TryParse(Text(name), out value) ? value : fallback; }
         private static int Integer(string name, int fallback, int minimum, int maximum)

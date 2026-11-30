@@ -12,36 +12,98 @@ namespace TapBoard
         private readonly Dictionary<int, Key> keyContacts = new Dictionary<int, Key>();
         // Modifiers keep contact ownership but do not consume ordinary-key slots.
         private readonly Dictionary<int, Key> modifierContacts = new Dictionary<int, Key>();
+        private sealed class PendingTap
+        {
+            internal Key Key;
+            internal Stroke Contact;
+            internal bool ShiftAtDown;
+            internal double? ReleasedAt;
+            internal KeyInputEventArgs Input;
+        }
+        // The queue keeps press order even after Windows reuses a released contact ID.
+        private readonly Queue<PendingTap> tapOrder = new Queue<PendingTap>();
+        private readonly Dictionary<int, PendingTap> activeTaps = new Dictionary<int, PendingTap>();
+        // ConvBoard keeps the key/modifiers chosen at press, but sends them on
+        // release without TapBoard's duration, movement, debounce or order rules.
+        private readonly Dictionary<int, KeyInputEventArgs> conventionalInputs = new Dictionary<int, KeyInputEventArgs>();
         private bool inputLocked;
         private readonly Func<double> clock;
         private readonly int sameKeyMinIntervalMs;
-        private Key lastTapKey;
-        private double lastTapTime;
-        private bool lastTapShift, lastTapControl, lastTapAlt;
+        private readonly bool conventional;
+        private PendingTap lastTap;
 
-        internal KeyboardInputController() : this(KeyboardSettings.Current.SameKeyMinIntervalMs,
-            () => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency) { }
+        internal KeyboardInputController() : this(false) { }
+        internal KeyboardInputController(bool conventional) : this(KeyboardSettings.Current.SameKeyMinIntervalMs,
+            () => System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency, conventional) { }
         // Inject a monotonic clock for deterministic boundary and bounce tests.
-        internal KeyboardInputController(int minimumIntervalMs, Func<double> clock)
+        internal KeyboardInputController(int minimumIntervalMs, Func<double> clock) : this(minimumIntervalMs, clock, false) { }
+        internal KeyboardInputController(int minimumIntervalMs, Func<double> clock, bool conventional)
         {
+            this.conventional = conventional;
             sameKeyMinIntervalMs = minimumIntervalMs;
             this.clock = clock;
         }
 
-        private bool AllowTap(Key key, bool shift, bool control, bool altOn)
+        private bool AllowTap(PendingTap tap)
         {
-            double now = clock();
-            if (lastTapKey == key && lastTapShift == shift && lastTapControl == control &&
-                lastTapAlt == altOn && now - lastTapTime < sameKeyMinIntervalMs)
+            // Compare actual releases, which can be far apart or in reverse order
+            // even when the two keys are delivered together.
+            if (lastTap != null && lastTap.Key == tap.Key &&
+                lastTap.Input.shift == tap.Input.shift && lastTap.Input.control == tap.Input.control &&
+                lastTap.Input.alt == tap.Input.alt && lastTap.Input.windows == tap.Input.windows &&
+                Math.Abs(tap.ReleasedAt.Value - lastTap.ReleasedAt.Value) < sameKeyMinIntervalMs)
                 return false;
-            // Rejected bounces never extend the suppression period. Intervening
-            // accepted keys and changed modifiers permit a fresh input immediately.
-            lastTapKey = key;
-            lastTapTime = now;
-            lastTapShift = shift;
-            lastTapControl = control;
-            lastTapAlt = altOn;
+            lastTap = tap;
             return true;
+        }
+
+        private void UpdateTap(Key key, KeyAreaEvent e, int id, bool accepted, bool shift)
+        {
+            PendingTap tap;
+            if (e == KeyAreaEvent.TOUCH && !activeTaps.ContainsKey(id))
+            {
+                Stroke contact = key.State.GetTappingContact(id);
+                if (contact == null) return;
+                tap = new PendingTap { Key = key, Contact = contact, ShiftAtDown = shift };
+                activeTaps.Add(id, tap);
+                tapOrder.Enqueue(tap);
+            }
+            else if (e == KeyAreaEvent.RELEASE && activeTaps.TryGetValue(id, out tap))
+            {
+                activeTaps.Remove(id);
+                tap.ReleasedAt = clock();
+                if (accepted)
+                    tap.Input = CaptureInput(key.GetName(), key.Definition.label2 != null ? tap.ShiftAtDown : shift,
+                        IsControlKeyOn());
+                FlushTaps();
+            }
+        }
+
+        private void FlushTaps()
+        {
+            while (tapOrder.Count != 0)
+            {
+                PendingTap tap = tapOrder.Peek();
+                // A finger can move away and come back. Only its age can rule
+                // out a still-held contact before its final position is known.
+                if (!tap.ReleasedAt.HasValue && !tap.Contact.HasTimedOut) return;
+                tapOrder.Dequeue();
+                if (tap.Input == null) continue;
+                Stroke contact = tap.Contact;
+                if (AllowTap(tap))
+                {
+                    TraceTouch("ACCEPT", contact.pointID, contact.currentX, contact.currentY, "RELEASE");
+                    OnKeyInput(tap.Input);
+                }
+                else TraceTouch("REJECT_DUPLICATE", contact.pointID, contact.currentX, contact.currentY, tap.Input.key);
+            }
+        }
+
+        private void ClearPendingTaps()
+        {
+            activeTaps.Clear();
+            tapOrder.Clear();
+            conventionalInputs.Clear();
         }
         internal void TrackKeyDown(int id, int x, int y)
         {
@@ -57,12 +119,14 @@ namespace TapBoard
                 else keyContacts.Add(id, key);
                 break;
             }
-            if (inputLocked || new HashSet<Key>(keyContacts.Values).Count <= KeyboardSettings.Current.MaxActiveKeys) return;
+            if (conventional || inputLocked || new HashSet<Key>(keyContacts.Values).Count <= KeyboardSettings.Current.MaxActiveKeys) return;
             // Cancel before processing releases in the native packet. Once
             // locked, every tracked contact (including modifiers) must lift.
             inputLocked = true;
+            ClearPendingTaps();
             bool releaseWindows = windowsKey != null && windowsKey.IsActive();
             foreach (Key key in keys) key.CancelContact();
+            ModifiersChanged?.Invoke(false, false, false);
             if (releaseWindows) CreateKeyInputEvent("{WIN_UP}", false, false);
             TraceTouch("LOCK", id, x, y, "active-key-limit-exceeded");
             StateChanged?.Invoke();
@@ -76,6 +140,7 @@ namespace TapBoard
         private Key windowsKey = null;
         internal readonly TouchDiagnostics Diagnostics = new TouchDiagnostics();
         internal event Action StateChanged;
+        internal event Action<bool, bool, bool> ModifiersChanged;
         internal bool IsLocked { get { return inputLocked; } }
         internal Key GetContactKey(int id)
         {
@@ -124,18 +189,37 @@ namespace TapBoard
                 return;
             }
             bool windowsWasActive = windowsKey != null && windowsKey.IsActive();
-            if (key != null && key.OnKeyAreaEvent(e, pointID, x, y))
+            bool shiftWasActive = IsShiftKeyOn(), controlWasActive = IsControlKeyOn();
+            bool altWasActive = alt != null && alt.IsActive();
+            bool accepted = key != null && key.OnKeyAreaEvent(e, pointID, x, y);
+            bool shiftIsActive = IsShiftKeyOn(), controlIsActive = IsControlKeyOn();
+            bool altIsActive = alt != null && alt.IsActive();
+            // Native modifier transitions follow contact lifetime, independently
+            // of the ordinary key's release/tap decision and repeat schedule.
+            if (shiftWasActive != shiftIsActive || controlWasActive != controlIsActive || altWasActive != altIsActive)
+                ModifiersChanged?.Invoke(shiftIsActive, controlIsActive, altIsActive);
+            if (key != null && key.Definition.type == Key.TYPE.TAPPER)
             {
-                bool shift = IsShiftKeyOn(), control = IsControlKeyOn();
-                bool allowed = key.Definition.type != Key.TYPE.TAPPER ||
-                    AllowTap(key, shift, control, alt != null && alt.IsActive());
-                if (allowed)
+                if (conventional)
                 {
-                    if (key.Definition.type == Key.TYPE.NORMAL) lastTapKey = null;
-                    TraceTouch("ACCEPT", pointID, x, y, e.ToString());
-                    CreateKeyInputEvent(key.GetName(), shift, control);
+                    KeyInputEventArgs releasedInput;
+                    if (e == KeyAreaEvent.TOUCH && key.State.GetTappingContact(pointID) != null &&
+                        !conventionalInputs.ContainsKey(pointID))
+                        conventionalInputs.Add(pointID, CaptureInput(key.GetName(), shiftIsActive, controlIsActive));
+                    else if (e == KeyAreaEvent.RELEASE && conventionalInputs.TryGetValue(pointID, out releasedInput))
+                    {
+                        conventionalInputs.Remove(pointID);
+                        TraceTouch("ACCEPT", pointID, x, y, "RELEASE");
+                        OnKeyInput(releasedInput);
+                    }
                 }
-                else TraceTouch("REJECT_DUPLICATE", pointID, x, y, key.GetName());
+                else UpdateTap(key, e, pointID, accepted, shiftIsActive);
+            }
+            else if (accepted)
+            {
+                if (key.Definition.type == Key.TYPE.NORMAL) lastTap = null;
+                TraceTouch("ACCEPT", pointID, x, y, e.ToString());
+                CreateKeyInputEvent(key.GetName(), shiftIsActive, controlIsActive);
             }
             bool windowsIsActive = windowsKey != null && windowsKey.IsActive();
             if (windowsWasActive != windowsIsActive)
@@ -145,27 +229,25 @@ namespace TapBoard
         internal void Repeat()
         {
             if (inputLocked) return;
+            FlushTaps();
             foreach (Key key in keys)
             {
                 if (key.WantRepeat())
                 {
-                    lastTapKey = null;
+                    lastTap = null;
                     TraceTouch("REPEAT", 0, 0, 0, "");
                     CreateKeyInputEvent(key.GetName(), IsShiftKeyOn(), IsControlKeyOn());
                 }
             }
         }
 
-        private void CreateKeyInputEvent(string key, bool shift, bool control)
+        private KeyInputEventArgs CaptureInput(string key, bool shift, bool control)
         {
-            KeyInputEventArgs args = new KeyInputEventArgs();
-            args.key = key;
-            args.shift = shift;
-            args.control = control;
-            args.alt = alt != null && alt.IsActive();
-
-            OnKeyInput(args);
+            return new KeyInputEventArgs { key = key, shift = shift, control = control,
+                alt = alt != null && alt.IsActive(), windows = windowsKey != null && windowsKey.IsActive() };
         }
+        private void CreateKeyInputEvent(string key, bool shift, bool control)
+        { OnKeyInput(CaptureInput(key, shift, control)); }
 
         public event EventHandler<KeyInputEventArgs> KeyInput;
 
@@ -182,7 +264,7 @@ namespace TapBoard
             DistributeEvent(KeyAreaEvent.TOUCH, id, point.X, point.Y);
             return true;
         }
-        internal void CreateKeys(int pitch, int availableWidth)
+        internal void CreateKeys(double pitch, int availableWidth)
         {
             // Build first: a layout failure must not partially clear live state.
             var layout = new KeyboardLayout(pitch, availableWidth);
@@ -195,16 +277,22 @@ namespace TapBoard
             alt = layout.Alt;
             windowsKey = layout.Windows;
         }
-        private void Reset()
+        internal void CancelContacts()
         {
-            // Rebuilding the layout must not leave a Windows key logically held.
+            // Contact loss, layout changes and shutdown must release native holds.
             if (windowsKey != null && windowsKey.IsActive())
                 CreateKeyInputEvent("{WIN_UP}", false, false);
             foreach (Key key in keys) key.CancelContact();
+            ModifiersChanged?.Invoke(false, false, false);
+            ClearPendingTaps();
             keyContacts.Clear();
             modifierContacts.Clear();
-            lastTapKey = null;
+            lastTap = null;
             inputLocked = false;
+        }
+        private void Reset()
+        {
+            CancelContacts();
             keys.Clear();
         }
     }

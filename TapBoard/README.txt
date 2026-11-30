@@ -10,15 +10,29 @@ Alternatively, run in PowerShell: Stop-Process -Name TapBoard
 
 INPUT BEHAVIOR
 
-Character and space keys commit on release only when the contact is at least
-10 ms and shorter than 300 ms and its release displacement is less than 60 pixels. Resting
-contacts do not type. Backspace and arrow keys activate immediately and repeat
-while held. Hold Shift, Ctrl, Alt or Win while tapping another key.
+Character and space keys qualify as taps when released after at least 10 ms
+and before 300 ms, less than 60 pixels from where the finger landed. Overlapping
+taps type in the order the fingers landed. If you press A then B and lift B
+first, B waits until A lifts or reaches the tap time limit. A resting finger
+can stay down while later taps type. Letters, digits and punctuation remember the on-screen
+Shift state at touch-down, even if Shift changes before the character lifts.
+Backspace and arrow keys activate immediately, wait 450 ms
+before the first repeat, then repeat every 100 ms while held. Release stops
+repeating without another input. Hold Shift, Ctrl, Alt or Win while tapping another key.
+Shift/Ctrl/Alt now stay down in Windows for the lifetime of the touch, as Win
+already does. Hold Alt and tap Tab repeatedly, use Shift+Tab or the arrows,
+then lift Alt to commit the selected window. Tab remains a brief-release tap;
+holding Tab does not repeat. Releasing one of two Shift/Ctrl keys, or one of
+multiple fingers on a modifier, keeps it held until the last contact lifts.
+Native holds are released on input lock, layout reset, touch-window destruction
+and normal exit, not on foreground-window changes. Modifiers already held on
+a physical keyboard are not acquired or released by TapBoard; if that hold
+ends, TapBoard acquires its own hold before the next ordinary key.
 
-At most two distinct non-modifier keys may be touched. Shift, Ctrl, Alt and
+At most three distinct non-modifier keys may be touched. Shift, Ctrl, Alt and
 Win contacts are tracked separately and do not consume this limit, allowing
-shortcuts such as Ctrl+Shift+arrow. A third non-modifier key cancels pending
-taps, stops repeats, releases Win, and locks the keyboard.
+shortcuts such as Ctrl+Shift+arrow. A fourth non-modifier key cancels pending
+taps, stops repeats, releases all injected modifiers, and locks the keyboard.
 All key contacts, including modifiers, must lift before typing resumes.
 Multiple contacts on the same key count as one key; blank-area contacts do
 not count. Every down in a native packet is checked before any up commits.
@@ -48,24 +62,31 @@ TapBoard/app.config. Invalid/out-of-range values use safe defaults.
 
 KeyboardDisplay: blank selects the lowest display; override with a Windows
 display name such as \\.\DISPLAY2.
-DisplayWidthMm: 0 uses reported monitor width. Enter measured visible width
-in millimetres for accurate physical spacing. Check with a ruler because
-reported monitor dimensions may be rounded.
-KeyPitchMm: 19.5 by default. The layout is 15 by 5.5 keyboard units; function
-keys have normal width and half height. Keys are never shrunk to fit.
+DisplayWidthMm: 0 uses the selected monitor's detailed EDID width in
+millimetres, with its coarser reported dimensions as a fallback. Enter a
+measured visible width to override detection. Check with a ruler because
+monitor dimensions may be rounded. The ASUS panel reports 302 mm in detailed
+timing data, versus 300 mm in its centimetre-resolution basic data.
+KeyPitchMm: 19.5 by default, measured center-to-center between adjacent
+standard keys. Fractional pixel pitch is preserved until individual edges
+are drawn, so rounding does not accumulate across rows. The layout is 15 by
+5.5 keyboard units (292.5 by 107.25 mm); function keys have normal width and
+half height. Keys are never shrunk to fit. Wide keys retain their unit widths.
 TapMinDurationMs: inclusive minimum tap duration (10 ms); 0 disables.
 It applies only to TAPPER keys and must be below TapDurationMs. Invalid values
 fall back to 10 ms, or maximum minus 1 when the maximum is 10 ms or less.
 Normal repeat keys and modifiers are unaffected. Young contacts remain visually
 pending until they expire or lift; the minimum does not delay touch feedback.
 TapDurationMs / TapDistancePixels: exclusive maximum tap thresholds (300 / 60).
-MaxActiveKeys: distinct non-modifier key limit (2); modifiers do not count.
+MaxActiveKeys: distinct non-modifier key limit (3); modifiers do not count.
 SameKeyMinIntervalMs: suppress consecutive same-key accepted taps less than
 100 ms apart (0 disables). Different intervening keys or changed software
 modifiers are not suppressed. Normal held-key repeat is unaffected. Suppression
 happens after release classification and adds no waiting. REJECT_DUPLICATE marks
 suppressed taps in diagnostics; rejected contacts do not extend the interval.
-RepeatIntervalMs: held Backspace/arrow repeat interval (100). A late callback never
+RepeatDelayMs: delay before the first held Backspace/arrow repeat (450 ms,
+range 1-5000). Initial input is immediate; every fresh press gets the full delay.
+RepeatIntervalMs: subsequent held Backspace/arrow repeat interval (100). A late callback never
 shortens the following interval or generates catch-up bursts. MOVE packets
 do not trigger full keyboard paints; rendering honors the invalidated region.
 Ordinary DOWN/UP repaints only the contact owner key, even if release occurs
@@ -113,7 +134,7 @@ to the renderer and are disposed with the control.
 KeyboardSettings.cs: validated, immutable startup configuration.
 KeyboardEvents.cs: shared input contracts without UI dependencies.
 WindowsTouchInput.cs: native TOUCHINPUT layout, flags and API boundary.
-WindowsKeyboardOutput.cs: native key sequences and held-Win cleanup.
+WindowsKeyboardOutput.cs: native target-key sequences and held-modifier ownership/cleanup.
 TouchMouseFilter.cs / TouchGestureSettings.cs: mouse and gesture isolation.
 ImeStateReader.cs / DisplayGeometry.cs: target language and screen calibration.
 ClickFeedback.cs / ClickMixer.cs: WASAPI lifecycle / pure sound synthesis.
@@ -133,7 +154,18 @@ Run tools/VerifyLayout.ps1, VerifyBriefTaps.ps1, VerifyNativeTouch.ps1,
 VerifyResponsiveness.ps1, VerifyTouchMouseFilter.ps1, VerifyTraceSave.ps1,
 VerifyRepeatSchedule.ps1 and VerifyInvalidation.ps1
 with Windows PowerShell. Each accepts -BuildDirectory pointing to the output.
+VerifyDisplayGeometry.ps1 and VerifyPhysicalPitch.ps1 check monitor dimensions
+and physical spacing, including fractional pixel pitches and log metadata.
 Use -NativeAudio for a silent WASAPI start/stop check and -NativeLifecycle for
 native mouse-hook lifecycle checks. Layout checks generate preview images.
 Synthetic contact tests verify algorithms; actual feel and driver behavior
 must also be checked on the ASUS touchscreen.
+
+Held-modifier regression check (Windows or macOS with the .NET 10 SDK):
+dotnet run --project tools/HeldModifierCheck/HeldModifierCheck.csproj
+Runs the real controller and output policy with a simulated native boundary;
+checks Alt+Tab/Shift+Tab/arrows, shared contacts, cleanup, physical keys already
+held at touch-down, and failed injection. It does not inject real OS keys.
+On Windows also check the actual switcher: hold Alt, tap Tab twice, add Shift
+and tap Tab, release Shift, use arrows, then release Alt to select the window.
+Check Ctrl+Shift+arrows and that releasing/closing TapBoard leaves no stuck keys.

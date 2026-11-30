@@ -11,7 +11,7 @@ namespace TapBoard
         private readonly KeyRenderer renderer = new KeyRenderer();
         private readonly KeyboardInputController input = new KeyboardInputController();
         private readonly System.Windows.Forms.Timer autoRepeatTimer;
-        private int ppku = 74;
+        private double ppku = 74;
         private bool koreanLabels, capsLockLabels, physicalShiftLabels;
         private int? primaryTouchId;
         internal const double LayoutWidthUnits = KeyboardLayout.LayoutWidthUnits;
@@ -38,7 +38,7 @@ namespace TapBoard
             foreach (Key key in input.keys)
                 if (key.IsActive()) Invalidate(key.VisualBounds);
         }
-        public void CreateKeys(int pitch) { ppku = pitch; input.CreateKeys(pitch, Width); Invalidate(); }
+        public void CreateKeys(double pitch, double widthMm = 0) { ppku = pitch; input.CreateKeys(pitch, Width); Diagnostics.StartExperiment("TapBoard+", Width, pitch, widthMm, KeyboardLayout.RecordingBounds(pitch, Width)); Invalidate(); }
         public bool IsShiftKeyOn() { return input.IsShiftKeyOn(); }
         public bool IsControlKeyOn() { return input.IsControlKeyOn(); }
         private void OnAutoRepeatTimerElapsed(object sender, EventArgs args) { input.Repeat(); }
@@ -49,10 +49,11 @@ namespace TapBoard
         internal void SaveTouchTrace(bool final = false) { input.Diagnostics.SaveTouchTrace(final); }
         public delegate void KeyInputEventHandler(object sender, KeyInputEventArgs args);
         public event KeyInputEventHandler KeyInput;
+        internal event Action<bool, bool, bool> ModifiersChanged;
         private void ProcessTouchInputs(WindowsTouchInput.NativeTouch[] inputs)
         {
-            // Inspect every new contact first: a third non-modifier key down
-            // must cancel pending taps before any earlier up is committed.
+            // Inspect every new contact first: exceeding the non-modifier key
+            // limit must cancel pending taps before any earlier up is committed.
             foreach (WindowsTouchInput.NativeTouch touch in inputs)
             {
                 if ((touch.flags & WindowsTouchInput.Down) == 0) continue;
@@ -104,6 +105,9 @@ namespace TapBoard
 
         protected override void OnHandleDestroyed(EventArgs e)
         {
+            input.CancelContacts();
+            primaryTouchId = null;
+            PrimaryTouchChanged?.Invoke(false);
             if (IsHandleCreated)
             {
                 WindowsTouchInput.UnregisterTouchWindow(Handle);
@@ -132,7 +136,9 @@ namespace TapBoard
                 message.Result = IntPtr.Zero;
                 return;
             }
-            if (!TouchGestureSettings.HandleMessage(ref message)) base.WndProc(ref message);
+            IntPtr result;
+            if (TouchGestureSettings.HandleMessage(message.HWnd, message.Msg, out result)) message.Result = result;
+            else base.WndProc(ref message);
         }
 
         public void SetLabelState(bool korean, bool capsLock, bool physicalShift)
@@ -149,8 +155,8 @@ namespace TapBoard
         public KeyArea()
         {
             input.KeyInput += (sender, args) => KeyInput?.Invoke(this, args);
+            input.ModifiersChanged += (shift, control, alt) => ModifiersChanged?.Invoke(shift, control, alt);
             input.StateChanged += InvalidateKeyboard;
-            Diagnostics.StartExperiment();
 
             SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
             SetStyle(ControlStyles.AllPaintingInWmPaint, true);
@@ -169,6 +175,7 @@ namespace TapBoard
         {
             if (disposing)
             {
+                input.CancelContacts();
                 autoRepeatTimer.Dispose();
                 renderer.Dispose();
                 SaveTouchTrace(true);
@@ -230,13 +237,13 @@ namespace TapBoard
             // draw in physical pixel unit.
             canvas.PageUnit = GraphicsUnit.Pixel;
 
-            int keyMargin = -ppku / 15;
+            int keyMargin = -(int)(ppku / 15);
             bool shift = input.IsShiftKeyOn() || physicalShiftLabels;
             bool control = input.IsControlKeyOn();
             foreach (Key key in input.keys)
             {
                 if (!clip.IntersectsWith(key.VisualBounds)) continue;
-                renderer.Draw(key, canvas, keyMargin, shift, control, Math.Max(10, ppku * 0.22f),
+                renderer.Draw(key, canvas, keyMargin, shift, control, Math.Max(10, (float)(ppku * 0.22)),
                     koreanLabels, capsLockLabels, input.IsLocked);
             }
         }

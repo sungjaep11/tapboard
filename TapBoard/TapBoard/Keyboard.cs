@@ -55,6 +55,7 @@ namespace TapBoard
         {
             InitializeComponent();
             keyboardOutput.Diagnostics = keyArea.Diagnostics;
+            keyArea.ModifiersChanged += keyboardOutput.SetModifiers;
             keyArea.KeyTouched += () =>
             {
                 if (KeyboardSettings.Current.TouchSoundEnabled) clickFeedback?.RequestTouch();
@@ -79,7 +80,9 @@ namespace TapBoard
 
         protected override void WndProc(ref Message message)
         {
-            if (!TouchGestureSettings.HandleMessage(ref message)) base.WndProc(ref message);
+            IntPtr result;
+            if (TouchGestureSettings.HandleMessage(message.HWnd, message.Msg, out result)) message.Result = result;
+            else base.WndProc(ref message);
         }
 
         protected override void OnShown(EventArgs e)
@@ -144,10 +147,11 @@ namespace TapBoard
         private void Keyboard_Load(object sender, EventArgs e)
         {
             Screen screen = DisplayGeometry.SelectScreen();
-            int pitch = DisplayGeometry.GetPitch(screen);
+            double widthMm;
+            double pitch = DisplayGeometry.GetPitch(screen, out widthMm);
             StartPosition = FormStartPosition.Manual;
             Bounds = screen.Bounds;
-            keyArea.CreateKeys(pitch);
+            keyArea.CreateKeys(pitch, widthMm);
             // Avoid starting the audio engine when both feedback channels are disabled.
             if (KeyboardSettings.Current.TouchSoundEnabled || KeyboardSettings.Current.InputSoundEnabled)
                 clickFeedback = new ClickFeedback();

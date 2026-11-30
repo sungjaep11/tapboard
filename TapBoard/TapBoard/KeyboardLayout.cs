@@ -8,7 +8,7 @@ namespace TapBoard
     // layout data, so input handling never needs to recognize a key by its label.
     internal sealed class KeyboardLayout
     {
-        private int ppku;
+        private readonly double ppku;
         internal readonly List<Key> Keys = new List<Key>();
         internal Key LeftShift, RightShift, Control, RightControl, Alt, Windows;
         private List<Key> keys { get { return Keys; } }
@@ -16,10 +16,19 @@ namespace TapBoard
         internal const double LayoutWidthUnits = 15;
         internal const double LayoutHeightUnits = 5.5;
 
+        internal static Rectangle RecordingBounds(double pitch, int availableWidth)
+        {
+            int width = (int)Math.Round(LayoutWidthUnits * pitch);
+            return new Rectangle((availableWidth - width) / 2, 0, width,
+                (int)Math.Round(LayoutHeightUnits * pitch));
+        }
+
         private Key AddKey(string code, string label, string shifted, double x, double y,
             double width = 1, double height = 1, Key.TYPE type = Key.TYPE.TAPPER,
             bool special = false, double hitHeightMultiplier = 1)
         {
+            // Round absolute edges, never the pitch: a fractional pixel error
+            // must not accumulate across the row or change the physical scale.
             int left = (int)Math.Round(x * ppku);
             int top = (int)Math.Round(y * ppku);
             Key key = new Key(code, label, shifted, left, top,
@@ -40,7 +49,7 @@ namespace TapBoard
             }
         }
 
-        internal KeyboardLayout(int pitch, int availableWidth)
+        internal KeyboardLayout(double pitch, int availableWidth)
         {
             ppku = pitch;
 
@@ -88,7 +97,7 @@ namespace TapBoard
             AddKey("{DOWN}", "↓", null, 13, 5, height: 0.5, type: Key.TYPE.NORMAL, special: true);
             AddKey("{RIGHT}", "→", null, 14, 5, height: 0.5, type: Key.TYPE.NORMAL, special: true);
 
-            int dx = (availableWidth - (int)Math.Round(LayoutWidthUnits * ppku)) / 2;
+            int dx = RecordingBounds(ppku, availableWidth).Left;
             foreach (Key key in keys) key.Move(dx, 0);
         }
 
