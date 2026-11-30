@@ -62,11 +62,16 @@ TapBoard/app.config. Invalid/out-of-range values use safe defaults.
 
 KeyboardDisplay: blank selects the lowest display; override with a Windows
 display name such as \\.\DISPLAY2.
-DisplayWidthMm: 0 uses reported monitor width. Enter measured visible width
-in millimetres for accurate physical spacing. Check with a ruler because
-reported monitor dimensions may be rounded.
-KeyPitchMm: 19.5 by default. The layout is 15 by 5.5 keyboard units; function
-keys have normal width and half height. Keys are never shrunk to fit.
+DisplayWidthMm: 0 uses the selected monitor's detailed EDID width in
+millimetres, with its coarser reported dimensions as a fallback. Enter a
+measured visible width to override detection. Check with a ruler because
+monitor dimensions may be rounded. The ASUS panel reports 302 mm in detailed
+timing data, versus 300 mm in its centimetre-resolution basic data.
+KeyPitchMm: 19.5 by default, measured center-to-center between adjacent
+standard keys. Fractional pixel pitch is preserved until individual edges
+are drawn, so rounding does not accumulate across rows. The layout is 15 by
+5.5 keyboard units (292.5 by 107.25 mm); function keys have normal width and
+half height. Keys are never shrunk to fit. Wide keys retain their unit widths.
 TapMinDurationMs: inclusive minimum tap duration (10 ms); 0 disables.
 It applies only to TAPPER keys and must be below TapDurationMs. Invalid values
 fall back to 10 ms, or maximum minus 1 when the maximum is 10 ms or less.
@@ -149,6 +154,8 @@ Run tools/VerifyLayout.ps1, VerifyBriefTaps.ps1, VerifyNativeTouch.ps1,
 VerifyResponsiveness.ps1, VerifyTouchMouseFilter.ps1, VerifyTraceSave.ps1,
 VerifyRepeatSchedule.ps1 and VerifyInvalidation.ps1
 with Windows PowerShell. Each accepts -BuildDirectory pointing to the output.
+VerifyDisplayGeometry.ps1 and VerifyPhysicalPitch.ps1 check monitor dimensions
+and physical spacing, including fractional pixel pitches and log metadata.
 Use -NativeAudio for a silent WASAPI start/stop check and -NativeLifecycle for
 native mouse-hook lifecycle checks. Layout checks generate preview images.
 Synthetic contact tests verify algorithms; actual feel and driver behavior

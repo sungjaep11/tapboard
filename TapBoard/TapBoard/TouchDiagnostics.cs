@@ -10,7 +10,7 @@ namespace TapBoard
     {
         internal TouchExperimentLog Experiment { get; private set; }
         private Rectangle? recordingBounds;
-        internal void StartExperiment(string keyboard = "TapBoard+", int widthPx = 0, int pitchPx = 0, double widthMm = 0, Rectangle? bounds = null)
+        internal void StartExperiment(string keyboard = "TapBoard+", int widthPx = 0, double pitchPx = 0, double widthMm = 0, Rectangle? bounds = null)
         {
             recordingBounds = bounds;
             if (Experiment == null && KeyboardSettings.Current.ExperimentLogging)

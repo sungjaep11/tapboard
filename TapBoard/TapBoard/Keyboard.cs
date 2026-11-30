@@ -148,7 +148,7 @@ namespace TapBoard
         {
             Screen screen = DisplayGeometry.SelectScreen();
             double widthMm;
-            int pitch = DisplayGeometry.GetPitch(screen, out widthMm);
+            double pitch = DisplayGeometry.GetPitch(screen, out widthMm);
             StartPosition = FormStartPosition.Manual;
             Bounds = screen.Bounds;
             keyArea.CreateKeys(pitch, widthMm);

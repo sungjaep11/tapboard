@@ -23,6 +23,9 @@ namespace TapBoard
         // The queue keeps press order even after Windows reuses a released contact ID.
         private readonly Queue<PendingTap> tapOrder = new Queue<PendingTap>();
         private readonly Dictionary<int, PendingTap> activeTaps = new Dictionary<int, PendingTap>();
+        // ConvBoard keeps the key/modifiers chosen at press, but sends them on
+        // release without TapBoard's duration, movement, debounce or order rules.
+        private readonly Dictionary<int, KeyInputEventArgs> conventionalInputs = new Dictionary<int, KeyInputEventArgs>();
         private bool inputLocked;
         private readonly Func<double> clock;
         private readonly int sameKeyMinIntervalMs;
@@ -100,6 +103,7 @@ namespace TapBoard
         {
             activeTaps.Clear();
             tapOrder.Clear();
+            conventionalInputs.Clear();
         }
         internal void TrackKeyDown(int id, int x, int y)
         {
@@ -187,8 +191,6 @@ namespace TapBoard
             bool windowsWasActive = windowsKey != null && windowsKey.IsActive();
             bool shiftWasActive = IsShiftKeyOn(), controlWasActive = IsControlKeyOn();
             bool altWasActive = alt != null && alt.IsActive();
-            bool newConventionalPress = conventional && e == KeyAreaEvent.TOUCH &&
-                key != null && key.Definition.type == Key.TYPE.TAPPER && key.State.GetTappingContact(pointID) == null;
             bool accepted = key != null && key.OnKeyAreaEvent(e, pointID, x, y);
             bool shiftIsActive = IsShiftKeyOn(), controlIsActive = IsControlKeyOn();
             bool altIsActive = alt != null && alt.IsActive();
@@ -198,12 +200,20 @@ namespace TapBoard
                 ModifiersChanged?.Invoke(shiftIsActive, controlIsActive, altIsActive);
             if (key != null && key.Definition.type == Key.TYPE.TAPPER)
             {
-                if (newConventionalPress)
+                if (conventional)
                 {
-                    TraceTouch("ACCEPT", pointID, x, y, key.GetName());
-                    CreateKeyInputEvent(key.GetName(), shiftIsActive, controlIsActive);
+                    KeyInputEventArgs releasedInput;
+                    if (e == KeyAreaEvent.TOUCH && key.State.GetTappingContact(pointID) != null &&
+                        !conventionalInputs.ContainsKey(pointID))
+                        conventionalInputs.Add(pointID, CaptureInput(key.GetName(), shiftIsActive, controlIsActive));
+                    else if (e == KeyAreaEvent.RELEASE && conventionalInputs.TryGetValue(pointID, out releasedInput))
+                    {
+                        conventionalInputs.Remove(pointID);
+                        TraceTouch("ACCEPT", pointID, x, y, "RELEASE");
+                        OnKeyInput(releasedInput);
+                    }
                 }
-                else if (!conventional) UpdateTap(key, e, pointID, accepted, shiftIsActive);
+                else UpdateTap(key, e, pointID, accepted, shiftIsActive);
             }
             else if (accepted)
             {
@@ -254,7 +264,7 @@ namespace TapBoard
             DistributeEvent(KeyAreaEvent.TOUCH, id, point.X, point.Y);
             return true;
         }
-        internal void CreateKeys(int pitch, int availableWidth)
+        internal void CreateKeys(double pitch, int availableWidth)
         {
             // Build first: a layout failure must not partially clear live state.
             var layout = new KeyboardLayout(pitch, availableWidth);

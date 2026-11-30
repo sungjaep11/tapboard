@@ -1,6 +1,6 @@
 # TapBoard+ · ConvBoard Windows 실험용 앱
 
-두 앱은 Windows 듀얼스크린 실험용 터치 키보드입니다. 아래쪽 화면에 키보드를 표시하고 현재 포커스된 앱에 Windows 키 입력을 전달합니다. ConvBoard는 글자 키에 닿을 때 입력하고, TapBoard+는 기존 TapBoard 입력 엔진으로 짧은 탭을 판정한 뒤 손을 뗄 때 입력합니다. Shift·Ctrl·Alt 조합, 한·영 전환, Backspace와 방향키의 길게 누르기를 지원합니다.
+두 앱은 Windows 듀얼스크린 실험용 터치 키보드입니다. 아래쪽 화면에 키보드를 표시하고 현재 포커스된 앱에 Windows 키 입력을 전달합니다. ConvBoard는 글자·Space·Enter·Tab 등의 키에서 손을 뗄 때 한 번 입력하며, 누른 시간이나 이동 거리로 입력을 제한하지 않습니다. 조합 키 상태는 해당 키를 처음 누른 시점을 기준으로 합니다. TapBoard+는 기존 TapBoard 입력 엔진으로 짧은 탭을 판정한 뒤 손을 뗄 때 입력합니다. 두 앱 모두 Shift·Ctrl·Alt·Win은 누르는 동안 유지하고, Backspace와 방향키는 누를 때 입력한 뒤 길게 누르면 반복합니다. 한·영 전환도 지원합니다.
 
 ## Windows에서 실행
 

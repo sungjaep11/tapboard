@@ -146,29 +146,132 @@ internal static class Program
         Console.WriteLine("PASS: press-order taps, timeout, rejected releases, ID reuse, cancellation, debounce and modifier snapshots.");
     }
 
+    private static void CheckConventionalReleases()
+    {
+        using (var r = new Rig(100, true))
+        {
+            r.Down("a", 1); r.Down("s", 2); r.Down("d", 3);
+            Check(!r.Controller.IsLocked, "ConvBoard locked three ordinary contacts");
+            r.Controller.Repeat();
+            r.Expect("");
+            // ConvBoard delivers each release immediately, in release order.
+            r.Up("d", 3); r.Expect("44:0,44:2");
+            r.Up("s", 2); r.Expect("53:0,53:2");
+            r.Controller.DistributeEvent(KeyAreaEvent.MOVE, 1, -100, -100);
+            r.Controller.DistributeEvent(KeyAreaEvent.RELEASE, 1, -100, -100);
+            r.Expect("41:0,41:2");
+
+            r.Down("a", 1); r.Down("a", 1); r.Down("a", 2);
+            r.Expect("");
+            r.Up("a", 2); r.Up("a", 2); r.Up("a", 99); r.Up("a", 1);
+            r.Expect("41:0,41:2,41:0,41:2");
+            r.Tap("a", 1); r.Tap("a", 1);
+            r.Expect("41:0,41:2,41:0,41:2");
+
+            r.Down("b", 1);
+            System.Threading.Thread.Sleep(Math.Max(KeyboardSettings.Current.TapDurationMs,
+                KeyboardSettings.Current.RepeatDelayMs) + 20);
+            r.Controller.Repeat();
+            r.Expect("");
+            r.Controller.DistributeEvent(KeyAreaEvent.RELEASE, 1, -100, -100);
+            r.Expect("42:0,42:2");
+        }
+        using (var r = new Rig(100, true))
+        {
+            r.Down("Shift", 1); r.Down("a", 2);
+            r.Expect("10:0");
+            r.Up("a", 2); r.Expect("41:0,41:2");
+            r.Up("Shift", 1); r.Expect("10:2");
+
+            // Every modifier is captured at the original down, even when a
+            // duplicate down arrives after those modifiers have lifted.
+            r.Down("Shift", 1); r.Down("Ctrl", 2); r.Down("Alt", 3); r.Down("Win", 4);
+            r.Down("a", 5);
+            r.Expect("10:0,11:0,12:0,5B:1");
+            r.Up("Shift", 1); r.Up("Ctrl", 2); r.Up("Alt", 3); r.Up("Win", 4);
+            r.Down("a", 5);
+            r.Expect("10:2,11:2,12:2,5B:3");
+            r.Up("a", 5);
+            r.Expect("10:0,11:0,12:0,5B:1,41:0,41:2,10:2,11:2,12:2,5B:3");
+            Check(r.Injected.Count == 0, "ConvBoard release left captured modifiers held");
+
+            // Modifiers pressed later must not alter the pending character;
+            // its delivery temporarily releases and then restores live holds.
+            r.Down("a", 5);
+            r.Down("Shift", 1); r.Down("Ctrl", 2); r.Down("Alt", 3); r.Down("Win", 4);
+            r.Expect("10:0,11:0,12:0,5B:1");
+            r.Up("a", 5);
+            r.Expect("10:2,11:2,12:2,5B:3,41:0,41:2,10:0,11:0,12:0,5B:1");
+            Check(r.Injected.Count == 4, "ConvBoard release failed to restore live modifiers");
+            r.Up("Shift", 1); r.Up("Ctrl", 2); r.Up("Alt", 3); r.Up("Win", 4);
+            r.Expect("10:2,11:2,12:2,5B:3");
+
+            r.Down("a", 1); r.Down("Shift", 2); r.Down("a", 3);
+            r.Up("a", 1); r.Up("a", 3); r.Up("Shift", 2);
+            r.Expect("10:0,10:2,41:0,41:2,10:0,41:0,41:2,10:2");
+
+            r.Down("Shift", 1); r.Down("a", 2); r.Up("Shift", 1);
+            r.Expect("10:0,10:2");
+            r.Delivery = inputs => inputs.Length == 2 ? 0u : (uint)inputs.Length;
+            r.Up("a", 2); r.Expect("10:0,10:2");
+            Check(r.Injected.Count == 0, "Failed ConvBoard release retained temporary Shift");
+            r.Delivery = null;
+            r.Up("a", 2); r.Expect("");
+        }
+        using (var r = new Rig(100, true))
+        {
+            r.Down("Shift", 1); r.Down("a", 2);
+            r.Expect("10:0");
+            r.Controller.CancelContacts();
+            r.Expect("10:2");
+            r.Up("a", 2); r.Up("Shift", 1); r.Controller.Repeat();
+            r.Expect("");
+            r.Tap("a", 2); r.Expect("41:0,41:2");
+
+            r.Down("b", 1);
+            r.Controller.CreateKeys(72, 1500);
+            r.Up("b", 1); r.Controller.Repeat(); r.Expect("");
+            r.Tap("c", 1); r.Expect("43:0,43:2");
+
+            var actions = new Dictionary<string, string> {
+                { " ", "20:0,20:2" }, { "{ENTER}", "0D:0,0D:2" },
+                { "{TAB}", "09:0,09:2" }, { "{CAPSLOCK}", "14:0,14:2" },
+                { "{HANGUL}", "15:0,15:2" }, { "{HANJA}", "19:0,19:2" },
+                { "{ESC}", "1B:0,1B:2" }, { "{DEL}", "2E:1,2E:3" },
+                { "{F1}", "70:0,70:2" }
+            };
+            foreach (var action in actions)
+            {
+                string label = r.Controller.keys.Single(k => k.GetName() == action.Key).GetLabel(false);
+                r.Down(label, 1); r.Expect("");
+                r.Up(label, 1); r.Expect(action.Value);
+            }
+
+            foreach (string code in new[] { "{BKSP}", "{LEFT}", "{RIGHT}", "{UP}", "{DOWN}" })
+            {
+                string label = r.Controller.keys.Single(k => k.GetName() == code).GetLabel(false);
+                r.Down(label, 1);
+                Check(r.Events.Count == 2, "ConvBoard " + code + " lost immediate output");
+                r.Events.Clear();
+                r.Up(label, 1); r.Controller.Repeat(); r.Expect("");
+            }
+            r.Down("Backspace", 1); r.Expect("08:0,08:2");
+            System.Threading.Thread.Sleep(KeyboardSettings.Current.RepeatDelayMs + 20);
+            r.Controller.Repeat(); r.Expect("08:0,08:2");
+            r.Up("Backspace", 1);
+            System.Threading.Thread.Sleep(KeyboardSettings.Current.RepeatIntervalMs + 20);
+            r.Controller.Repeat(); r.Expect("");
+        }
+        Console.WriteLine("PASS: ConvBoard release output, overlap, duplicate events, unrestricted holds/movement, modifier snapshots, cancellation, action keys and repeat exceptions.");
+    }
+
     private static void Main()
     {
         // Instantaneous synthetic taps; production timing is checked separately.
         ConfigurationManager.AppSettings.Set("TapMinDurationMs", "0");
         ConfigurationManager.AppSettings.Set("ExperimentLogging", "false");
         CheckTapOrder();
-        using (var r = new Rig(100, true))
-        {
-            r.Down("a",1);
-            r.Expect("41:0,41:2");
-            r.Down("s",2); r.Down("d",3);
-            Check(!r.Controller.IsLocked,"ConvBoard locked three ordinary contacts");
-            r.Expect("53:0,53:2,44:0,44:2");
-            r.Controller.DistributeEvent(KeyAreaEvent.MOVE,1,-10,-10);
-            r.Up("d",3); r.Up("s",2); r.Up("a",1);
-            r.Expect("");
-            r.Tap("a",1); r.Tap("a",1);
-            r.Expect("41:0,41:2,41:0,41:2");
-            r.Down("Shift",4); r.Down("a",5);
-            r.Expect("10:0,41:0,41:2");
-            r.Up("a",5); r.Up("Shift",4); r.Expect("10:2");
-        }
-        Console.WriteLine("PASS: ConvBoard contact-down output, overlap, rapid same key, held modifiers and silent releases.");
+        CheckConventionalReleases();
 
         using (var r = new Rig())
         {

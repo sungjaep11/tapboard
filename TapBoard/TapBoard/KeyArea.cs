@@ -11,7 +11,7 @@ namespace TapBoard
         private readonly KeyRenderer renderer = new KeyRenderer();
         private readonly KeyboardInputController input = new KeyboardInputController();
         private readonly System.Windows.Forms.Timer autoRepeatTimer;
-        private int ppku = 74;
+        private double ppku = 74;
         private bool koreanLabels, capsLockLabels, physicalShiftLabels;
         private int? primaryTouchId;
         internal const double LayoutWidthUnits = KeyboardLayout.LayoutWidthUnits;
@@ -38,7 +38,7 @@ namespace TapBoard
             foreach (Key key in input.keys)
                 if (key.IsActive()) Invalidate(key.VisualBounds);
         }
-        public void CreateKeys(int pitch, double widthMm = 0) { ppku = pitch; input.CreateKeys(pitch, Width); Diagnostics.StartExperiment("TapBoard+", Width, pitch, widthMm, KeyboardLayout.RecordingBounds(pitch, Width)); Invalidate(); }
+        public void CreateKeys(double pitch, double widthMm = 0) { ppku = pitch; input.CreateKeys(pitch, Width); Diagnostics.StartExperiment("TapBoard+", Width, pitch, widthMm, KeyboardLayout.RecordingBounds(pitch, Width)); Invalidate(); }
         public bool IsShiftKeyOn() { return input.IsShiftKeyOn(); }
         public bool IsControlKeyOn() { return input.IsControlKeyOn(); }
         private void OnAutoRepeatTimerElapsed(object sender, EventArgs args) { input.Repeat(); }
@@ -237,13 +237,13 @@ namespace TapBoard
             // draw in physical pixel unit.
             canvas.PageUnit = GraphicsUnit.Pixel;
 
-            int keyMargin = -ppku / 15;
+            int keyMargin = -(int)(ppku / 15);
             bool shift = input.IsShiftKeyOn() || physicalShiftLabels;
             bool control = input.IsControlKeyOn();
             foreach (Key key in input.keys)
             {
                 if (!clip.IntersectsWith(key.VisualBounds)) continue;
-                renderer.Draw(key, canvas, keyMargin, shift, control, Math.Max(10, ppku * 0.22f),
+                renderer.Draw(key, canvas, keyMargin, shift, control, Math.Max(10, (float)(ppku * 0.22)),
                     koreanLabels, capsLockLabels, input.IsLocked);
             }
         }
