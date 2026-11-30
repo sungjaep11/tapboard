@@ -40,8 +40,10 @@ function setupProtocol() {
   } else if(!active && !pendingStart && !finalizing) {showPractice();renderPrompt();}
 }
 function nativeHelp() {
+  if(globalThis.location?.origin===TapLauncher.origin)
+    return '위의 실행 / 전환 버튼으로 Windows 키보드를 선택하세요. 터치 로그와 실험 조건을 자동으로 연결합니다.';
   return directStudy?'실행 중인 키보드 앱에 자동 연결합니다. 앱을 바꿀 때는 현재 회차를 마치고 기존 앱을 종료하세요.':
-    '새 Windows 키보드 앱을 실행한 뒤 ‘앱 직접 연결’을 여세요. 파일 방식은 ‘터치 로그 연결’에서 기존 JSONL을 선택하세요.';
+    '위의 실행 / 전환 버튼으로 새 앱 제어 페이지를 여세요. 기존 앱을 직접 실행한 경우 ‘앱 직접 연결’, 파일 방식은 ‘터치 로그 연결’을 사용하세요.';
 }
 function paragraphPractice() {
   const index=paragraphPracticeIndex%mackenziePhrases.length;
@@ -260,12 +262,14 @@ function convKey(label,shift,caps,type,contactId) {
   renderPrompt();
 }
 function initStudyUI() {
-  $('protocol').onchange=setupProtocol;
+  const updateSetup=()=>{if(!launcherSwitching())setupProtocol();};
+  $('protocol').onchange=updateSetup;
   $('paragraphCount').oninput=previewParagraph;
   $('paragraphCount').onchange=previewParagraph;
-  $('convSource').onchange=setupProtocol;
-  $('studyCondition').onchange=()=>{$('mapCondition').value=$('studyCondition').value;setupProtocol();renderMaps();};
+  $('convSource').onchange=updateSetup;
+  $('studyCondition').onchange=()=>{if(launcherSwitching())return;$('mapCondition').value=$('studyCondition').value;setupProtocol();renderMaps();};
   $('openConv').onclick=()=>{
+    if(active || pendingStart || finalizing || launcherSwitching()) return;
     try {const s=calibration();P.geometry(1000,s.widthMm,s.pitchMm,false);conv.open(s,convKey,studyFault);conv.typing=!active && !pendingStart && !finalizing;}
     catch(e){notify(e.message);}
   };
@@ -305,4 +309,5 @@ function initStudyUI() {
   });
   window.addEventListener('pagehide',()=>{if(conv.win && !conv.win.closed) conv.win.close();});
   setupProtocol();
+  initLauncherUI();
 }

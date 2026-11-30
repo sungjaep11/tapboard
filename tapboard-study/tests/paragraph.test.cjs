@@ -71,7 +71,8 @@ function lab(code,source='browser',journalKeyboard=null,autostart=true,direct=fa
   if(direct) Object.assign(ctx,{location:{origin:'http://127.0.0.1:47831'},AbortController,clearTimeout(){}});
   const run=code=>vm.runInContext(code,ctx);
   for(const match of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) run(match[1]);
-  run(`db={transaction(){const tx={objectStore(){return {put(){queue(tx)}}}};return tx}};
+  run(`loadingRecords=false;setPhase(phase);
+       db={transaction(){const tx={objectStore(){return {put(){queue(tx)}}}};return tx}};
        const queue=tx=>Promise.resolve().then(()=>tx.oncomplete());
        const j=new TapTouch.Journal();
        j.feed(JSON.stringify({schema:'tapboard-touch/v1',type:'session',seq:0,t:0,sessionId:'s',keyboard:sensorKeyboard,widthPx:1280,widthMm:300,pitchPx:83,startedUnixMs:100000})+'\\n');

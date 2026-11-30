@@ -31,6 +31,7 @@
 .touch-panel{padding:22px 26px;margin-bottom:22px}.touch-header{display:flex;justify-content:space-between;gap:20px;align-items:center}.touch-header .eyebrow{margin-bottom:9px}.touch-options{display:flex;align-items:center;gap:24px;margin-top:18px;flex-wrap:wrap}.touch-options label{margin:0;display:flex;align-items:center;gap:8px}.touch-options input[type=number]{width:85px}.touch-options input[type=checkbox]{width:16px;height:16px;accent-color:var(--teal)}#touchStatus{font-size:11px;color:#8e7560}#touchStatus.connected{color:var(--teal)}#physicalRest{font:26px var(--mono);color:var(--teal);margin-left:auto}.touch-panel p{margin-bottom:0}.touch-header .button{white-space:nowrap}@media(max-width:760px){.touch-header{align-items:flex-start}.touch-header h2{line-height:1.6}.touch-panel{padding:20px}.touch-options{gap:15px}.touch-header .button{padding:10px;font-size:10px}}
 
 #mapPanel canvas{display:block;width:100%;height:auto;margin:8px 0 18px;border:1px solid #ddd;border-radius:6px}#mapPanel select{width:auto}#mapPanel h3{font-size:15px}#convSetup button{margin-top:12px}#paragraphSettings .muted-text{font-size:12px}
+.launcher-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}.launcher-controls .button{white-space:nowrap}#launcherStatus{font-size:11px;color:#8e7560}#launcherStatus.connected{color:var(--teal)}#launcherHint{margin-top:9px;max-width:900px}
 #mapFile{max-width:15em}#mapPanel .export-buttons{align-items:center;flex-wrap:wrap}
 </style>
 </head>
@@ -40,7 +41,9 @@
 <div class="heading"><div><div class="eyebrow">EXPERIMENT WORKSPACE / 01</div><h1>타이핑을 관찰하는 공간.</h1><p>손을 쉬고, 문장을 입력하고, 각 순간을 기록하세요.</p></div><button id="exportAll" class="button secondary">↓ 전체 데이터 <span>JSON</span></button></div>
 <div id="notice" class="notice" role="status" hidden></div>
 <section class="panel touch-panel" aria-label="Tapboard 터치 로그 연결">
-<div class="touch-header"><div><div class="eyebrow">PHYSICAL TOUCH / AUTO LOGGING</div><h2>실제 접촉에서 레스팅을 측정합니다.</h2></div><div class="export-buttons"><a id="directPage" class="button secondary" href="http://127.0.0.1:47831/">앱 직접 연결</a><button id="connectTouch" class="button secondary">↔ 터치 로그 연결</button></div></div>
+<div class="touch-header"><div><div class="eyebrow">PHYSICAL TOUCH / AUTO LOGGING</div><h2>실제 접촉에서 레스팅을 측정합니다.</h2></div><div class="export-buttons"><a id="directPage" class="button secondary" href="http://127.0.0.1:47831/" target="_blank" rel="noopener">기존 앱 직접 연결 ↗</a><button id="connectTouch" class="button secondary">↔ 터치 로그 연결</button></div></div>
+<div class="launcher-controls" aria-label="Windows 키보드 실행"><button id="launchConvboard" class="button secondary" type="button">ConvBoard 실행 / 전환</button><button id="launchTapboard" class="button secondary" type="button">TapBoard 실행 / 전환</button><button id="openLauncher" class="text-button" type="button">앱 제어 페이지 열기 ↗</button><span id="launcherStatus" role="status"></span></div>
+<p id="launcherHint" class="muted-text">처음 한 번 Windows 앱 ZIP의 Enable-HTML-Launcher.cmd를 실행하세요. 실행 버튼을 누르면 새 앱 제어 페이지가 열립니다.</p>
 <div class="touch-options"><label id="touchSwitch" class="check-label"><input id="touchEnabled" type="checkbox"> 터치 기반 자동 측정 사용</label><label id="thresholdSetup" for="touchThreshold">레스팅 기준 (ms) <input id="touchThreshold" required type="number" min="50" max="10000" step="10" value="300"></label><span id="touchStatus" role="status">연결 안 됨</span><strong id="physicalRest">— s</strong></div>
 <p id="touchInfo" class="muted-text">같은 PC의 Chrome / Edge에서 <b>문서 → TapBoard-Experiments → 최신 touch-*.jsonl</b>을 선택하세요. 기준 시간을 넘긴 접촉의 초과 구간을 자동 합산합니다. 여러 손가락의 겹친 시간은 한 번만 세며, Shift 등 보조 키와 반복 키의 홀드는 제외합니다.</p>
 </section>
@@ -59,7 +62,7 @@
 <label for="pitchMm">키 간격 (mm)</label><input id="pitchMm" type="number" step="any" min="1" value="19.5">
 <div id="convSetup" hidden><label for="convSource">ConvBoard 실행 방식</label><select id="convSource"><option value="native">Windows 앱 · ConvBoard.exe</option><option value="browser">브라우저 키보드 창</option></select><p class="muted-text">Windows 앱을 아래 화면에서 실행하고 위쪽에서 실험 페이지를 여세요.</p><div id="convBrowserSetup" hidden><button type="button" id="openConv" class="button secondary">아래 화면 ConvBoard 열기</button><p class="muted-text">아래 화면에서 전체 화면 버튼을 누르세요. 이 조건에서는 Windows 키보드 앱을 닫습니다.</p></div></div>
 </div>
-<div id="legacyCondition" hidden><label for="condition">키보드 조건</label><select id="condition"><option>Tapboard+</option><option>Tapboard+ · Overlay</option><option>일반 터치 키보드</option><option>물리 키보드</option><option>기타</option></select></div>
+<div id="legacyCondition" hidden><label for="condition">키보드 조건</label><select id="condition"><option>Tapboard+</option><option>Tapboard+ · Overlay</option><option>ConvBoard</option><option>ConvBoard · 필름</option><option>일반 터치 키보드</option><option>물리 키보드</option><option>기타</option></select></div>
 <div class="field-row"><div><label for="block">블록</label><input id="block" type="number" min="1" max="999" value="1"></div><div><label for="trialKind">측정 구분</label><select id="trialKind"><option value="measured">본 실험</option><option value="practice">연습</option></select></div></div>
 <div id="legacyPrompt" hidden><label for="language">프롬프트 세트</label><select id="language"><option value="en">English · MacKenzie 500문장</option><option value="ko">한국어 · 짧은 문장</option><option value="custom">직접 입력</option></select>
 <div id="customWrap" hidden><label for="customPrompt">사용자 문장 (최대 500자)</label><textarea id="customPrompt" maxlength="500" rows="3">the quick brown fox jumps over the lazy dog.</textarea></div>
@@ -1282,6 +1285,140 @@ function drawStudyMap(canvas,plots,kind,title) {
     }
   }
 }
+</script><script>(function(root) {
+  'use strict';
+  const origin='http://127.0.0.1:47832';
+  const names={tapboard:'TapBoard+',convboard:'ConvBoard'};
+  function condition(keyboard,current) {
+    const film=current==='B' || current==='D';
+    return keyboard==='convboard'?(film?'B':'A'):(film?'D':'C');
+  }
+  class Client {
+    constructor(options={}) {
+      this.enabled=options.origin===origin;
+      this.request=options.request || ((path,init)=>root.fetch(path,init));
+      this.locked=options.locked || (()=>false);
+      this.onChange=options.onChange || (()=>{});
+      this.onReady=options.onReady || (async()=>{});
+      this.openUri=options.openUri || (uri=>root.open(uri,'_blank','noopener'));
+      this.now=options.now || (()=>Date.now());
+      this.state={keyboard:null,ready:false,switching:false,error:null};
+      this.initialized=!this.enabled;
+      this.synced=false;this.appliedKeyboard=null;this.operation=null;this.checking=false;this.synchronizing=false;
+      this.nextPoll=0;this.externalRequested=false;
+    }
+    get busy() {return this.enabled && (!this.initialized || !!this.operation || this.synchronizing || this.state.switching);}
+    get blocksStart() {return this.enabled && (this.busy || !this.state.ready || !this.synced);}
+    async read(path,method='GET') {
+      const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),method==='POST'?30000:3000);
+      try {
+        const response=await this.request(path,{method,headers:{'X-TapBoard-Study':'1'},cache:'no-store',credentials:'same-origin',signal:controller.signal});
+        const state=await response.json();
+        if(!state || ![null,'tapboard','convboard'].includes(state.keyboard) || typeof state.ready!=='boolean' || typeof state.switching!=='boolean' || state.error!==null && typeof state.error!=='string')
+          throw new Error('앱 제어 응답이 올바르지 않습니다. 실행 도구를 다시 설치하세요.');
+        if(!response.ok && response.status!==409 && response.status!==503) throw new Error('앱 제어 응답 오류 ('+response.status+')');
+        if(!response.ok && !state.error && !state.switching) state.error='키보드를 실행하지 못했습니다. 다시 시도하세요.';
+        return state;
+      } finally {clearTimeout(timeout);}
+    }
+    async accept(state) {
+      this.state=state;
+      if(!state.ready || state.switching || !state.keyboard || this.appliedKeyboard!==state.keyboard) this.synced=false;
+      this.onChange();
+      if(!state.ready || state.switching || !state.keyboard || this.locked()) return;
+      if(this.synced && this.appliedKeyboard===state.keyboard) return;
+      this.synchronizing=true;this.synced=false;this.onChange();
+      try {
+        await this.onReady(state.keyboard);
+        this.appliedKeyboard=state.keyboard;this.synced=true;
+      } finally {this.synchronizing=false;}
+    }
+    fail(error) {
+      this.synced=false;
+      this.state={...this.state,ready:false,switching:false,error:error.name==='AbortError'?
+        '앱 제어 응답을 기다리다 시간이 초과되었습니다. 상태를 확인하거나 다시 시도하세요.':error.message || '앱 제어 도구에 연결하지 못했습니다. 앱 제어 페이지를 다시 여세요.'};
+    }
+    async refresh(force=false) {
+      if(!this.enabled || this.operation || this.checking || this.locked() || !force && this.now()<this.nextPoll) return;
+      this.checking=true;this.nextPoll=this.now()+3000;this.onChange();
+      try {await this.accept(await this.read('/launcher/status'));}
+      catch(error) {this.fail(error);}
+      finally {this.checking=false;this.initialized=true;this.onChange();}
+    }
+    switchTo(keyboard) {
+      if(!Object.hasOwn(names,keyboard) || this.locked() || this.busy || this.checking) return Promise.resolve(false);
+      if(!this.enabled) {
+        this.openUri('tapboard-study://'+keyboard+'/');
+        this.externalRequested=true;this.onChange();return Promise.resolve(true);
+      }
+      this.synced=false;this.state={...this.state,ready:false,error:null};
+      // Set the lock before the fetch starts; duplicate clicks never queue another switch.
+      this.operation=Promise.resolve().then(async()=>{
+        try {await this.accept(await this.read('/launcher/switch/'+keyboard,'POST'));return this.synced;}
+        catch(error) {this.fail(error);return false;}
+        finally {this.operation=null;this.initialized=true;this.nextPoll=this.now()+3000;this.onChange();}
+      });
+      this.onChange();return this.operation;
+    }
+    open() {
+      if(this.locked() || this.busy) return;
+      this.openUri('tapboard-study://open/');this.externalRequested=true;this.onChange();
+    }
+    message() {
+      if(!this.enabled) return this.externalRequested?'실행 요청을 보냈습니다. 새 앱 제어 페이지에서 연결 상태를 확인하세요.':'실행 버튼으로 앱 제어 페이지를 엽니다.';
+      if(!this.initialized) return '앱 제어 도구에 연결 중…';
+      if(this.operation || this.state.switching) return '키보드 앱을 전환하고 있습니다…';
+      if(this.synchronizing) return '새 키보드의 터치 연결을 확인하고 있습니다…';
+      if(this.state.error) return this.state.error;
+      return this.state.ready && this.synced?names[this.state.keyboard]+' 실행 중 · 전환 가능':'실행할 키보드를 선택하세요.';
+    }
+  }
+  root.TapLauncher={Client,condition,names,origin};
+  if(typeof module!=='undefined') module.exports=root.TapLauncher;
+})(typeof window!=='undefined'?window:globalThis);
+
+let nativeLauncher=null;
+function launcherSwitching() {return !!nativeLauncher?.busy;}
+function launcherBlocksStart() {
+  return launcherSwitching() || !!nativeLauncher?.blocksStart && (integrated()?!browserConv():$('touchEnabled').checked);
+}
+function renderLauncherControls() {
+  if(!nativeLauncher) return;
+  const locked=!!active || !!pendingStart || finalizing || loadingRecords || nativeLauncher.busy || nativeLauncher.checking;
+  for(const name of ['launchConvboard','launchTapboard','openLauncher']) $(name).disabled=locked;
+  $('openLauncher').hidden=nativeLauncher.enabled;
+  $('launcherStatus').textContent=nativeLauncher.message();
+  $('launcherStatus').classList.toggle('connected',nativeLauncher.enabled && nativeLauncher.synced && nativeLauncher.state.ready);
+  $('launcherHint').textContent=nativeLauncher.enabled?
+    '회차를 완료하거나 중단한 뒤 키보드를 전환하세요. 연결을 확인하면 실험 조건이 자동으로 맞춰집니다.':
+    '처음 한 번 Windows 앱 ZIP의 Enable-HTML-Launcher.cmd를 실행하세요. 실행 버튼은 새 앱 제어 페이지를 엽니다. 이 페이지의 기록은 여기 보관됩니다.';
+}
+async function selectNativeKeyboard(keyboard) {
+  if(active || pendingStart || finalizing) throw new Error('진행 중인 회차를 먼저 완료하거나 중단하세요.');
+  if(touchLink.busy) await touchLink.busy;
+  touchLink.journal=new T.Journal();touchLink.failure=null;touchLink.discontinuity=false;
+  await touchLink.poll();
+  if(!touchLink.status().ok || touchLink.journal.meta?.keyboard!==TapLauncher.names[keyboard])
+    throw new Error('새 키보드의 터치 연결을 확인하지 못했습니다. 앱 상태를 확인하거나 다시 전환하세요.');
+  if(conv.win && !conv.win.closed) conv.win.close();
+  conv.win=null;conv.typing=false;conv.locked=false;
+  const code=TapLauncher.condition(keyboard,$('studyCondition').value);
+  $('studyCondition').value=code;$('mapCondition').value=code;$('convSource').value='native';
+  $('condition').value=keyboard==='convboard'?(code==='B'?'ConvBoard · 필름':'ConvBoard'):(code==='D'?'Tapboard+ · Overlay':'Tapboard+');
+  $('touchEnabled').checked=true;
+  studyRun=null;setupProtocol();renderTouchStatus();renderMaps();
+}
+function initLauncherUI() {
+  if(nativeLauncher) return;
+  nativeLauncher=new TapLauncher.Client({origin:globalThis.location?.origin,
+    locked:()=>!!active || !!pendingStart || finalizing || loadingRecords,
+    onReady:selectNativeKeyboard,onChange:()=>{setPhase(phase);renderLauncherControls();}});
+  $('launchConvboard').onclick=()=>nativeLauncher.switchTo('convboard');
+  $('launchTapboard').onclick=()=>nativeLauncher.switchTo('tapboard');
+  $('openLauncher').onclick=()=>nativeLauncher.open();
+  renderLauncherControls();
+  setInterval(()=>nativeLauncher.refresh(),3000);
+}
 </script><script>const P=TapParagraph, conv=new ConvBoardWindow();
 let studyTouchState=null, studyRun=null, paragraphPracticeIndex=0;
 // The browser-only keyboard uses this panel's reported visible width. Native apps send their own calibration.
@@ -1324,8 +1461,10 @@ function setupProtocol() {
   } else if(!active && !pendingStart && !finalizing) {showPractice();renderPrompt();}
 }
 function nativeHelp() {
+  if(globalThis.location?.origin===TapLauncher.origin)
+    return '위의 실행 / 전환 버튼으로 Windows 키보드를 선택하세요. 터치 로그와 실험 조건을 자동으로 연결합니다.';
   return directStudy?'실행 중인 키보드 앱에 자동 연결합니다. 앱을 바꿀 때는 현재 회차를 마치고 기존 앱을 종료하세요.':
-    '새 Windows 키보드 앱을 실행한 뒤 ‘앱 직접 연결’을 여세요. 파일 방식은 ‘터치 로그 연결’에서 기존 JSONL을 선택하세요.';
+    '위의 실행 / 전환 버튼으로 새 앱 제어 페이지를 여세요. 기존 앱을 직접 실행한 경우 ‘앱 직접 연결’, 파일 방식은 ‘터치 로그 연결’을 사용하세요.';
 }
 function paragraphPractice() {
   const index=paragraphPracticeIndex%mackenziePhrases.length;
@@ -1544,12 +1683,14 @@ function convKey(label,shift,caps,type,contactId) {
   renderPrompt();
 }
 function initStudyUI() {
-  $('protocol').onchange=setupProtocol;
+  const updateSetup=()=>{if(!launcherSwitching())setupProtocol();};
+  $('protocol').onchange=updateSetup;
   $('paragraphCount').oninput=previewParagraph;
   $('paragraphCount').onchange=previewParagraph;
-  $('convSource').onchange=setupProtocol;
-  $('studyCondition').onchange=()=>{$('mapCondition').value=$('studyCondition').value;setupProtocol();renderMaps();};
+  $('convSource').onchange=updateSetup;
+  $('studyCondition').onchange=()=>{if(launcherSwitching())return;$('mapCondition').value=$('studyCondition').value;setupProtocol();renderMaps();};
   $('openConv').onclick=()=>{
+    if(active || pendingStart || finalizing || launcherSwitching()) return;
     try {const s=calibration();P.geometry(1000,s.widthMm,s.pitchMm,false);conv.open(s,convKey,studyFault);conv.typing=!active && !pendingStart && !finalizing;}
     catch(e){notify(e.message);}
   };
@@ -1589,12 +1730,13 @@ function initStudyUI() {
   });
   window.addEventListener('pagehide',()=>{if(conv.win && !conv.win.closed) conv.win.close();});
   setupProtocol();
+  initLauncherUI();
 }
 </script><script>'use strict';
 const $ = id => document.getElementById(id), M = TapMetrics, T = TapTouch;
-const directStudy = globalThis.location?.origin === 'http://127.0.0.1:47831';
+const directStudy = ['http://127.0.0.1:47831',TapLauncher.origin].includes(globalThis.location?.origin);
 const touchLink = directStudy ? new T.LocalLink(() => !!(active?.config.touchEnabled && !browserTrial(active)) || !!(pendingStart && !browserTrial(pendingStart)) || finalizing) : new T.FileLink();
-let finalizing = false;
+let finalizing = false, loadingRecords = true;
 function summary(trial, now = trial.endMs ?? trial.lastSavedMs ?? 0) {
   const touch=T.summarize(trial.touch,now);
   if(!trial.paragraph) return {...M.summarize(trial,now),...touch};
@@ -1711,16 +1853,18 @@ function setPhase(next) {
   const running=!!active || !!pendingStart;
   $('state').textContent=({ready:'자유 연습',waiting:'시작 대기',countdown:'5초 준비',baseline:'레스팅 중',typing:'기록 중',rest:'레스팅 중',done:finalizing?'저장 중':'회차 종료'})[next];
   $('state').classList.toggle('active',running);
-  for (const name of ['connectTouch','touchEnabled','touchThreshold']) $(name).disabled=running||finalizing;
-  $('settings').disabled=running||finalizing; $('start').disabled=running||finalizing; $('nextPrompt').disabled=running||finalizing;
+  const locked=running||finalizing||loadingRecords||launcherSwitching();
+  for (const name of ['connectTouch','touchEnabled','touchThreshold']) $(name).disabled=locked;
+  $('settings').disabled=locked; $('start').disabled=locked||launcherBlocksStart(); $('nextPrompt').disabled=locked;
   $('start').hidden=running; $('begin').hidden=!running; $('begin').disabled=next!=='waiting'||finalizing;
   $('nextPrompt').hidden=integrated() && running;
   $('rest').disabled=!['typing','rest'].includes(next); $('finish').disabled=!['typing','rest'].includes(next); $('abort').disabled=!running;
   $('rest').textContent=next==='rest'?'▶ 입력 재개':'Ⅱ 레스팅';
-  $('typing').disabled=finalizing || next==='waiting' || next==='countdown' || next==='baseline' || next==='rest';
+  $('typing').disabled=finalizing || launcherSwitching() || next==='waiting' || next==='countdown' || next==='baseline' || next==='rest';
   $('recordingDot').classList.toggle('live-dot',!!active);
   $('recordingStatus').textContent=next==='waiting'?(active?'이벤트 기록 중 · 피험자의 시작을 기다리고 있습니다':'피험자의 시작을 기다리고 있습니다'):pendingStart?'준비 중 · 타이머가 끝나면 기록을 시작합니다':active?'이 회차의 이벤트를 기록하고 있습니다':storageBroken?'저장 실패 · 파일로 내보내세요':'기록 대기 중';
   $('start').innerHTML=next==='done'?'<span>●</span> 다음 회차 로깅':'<span>●</span> 로깅 시작';
+  renderLauncherControls();
 }
 function showPractice() {
   setPhase('ready');
@@ -1744,7 +1888,7 @@ function startProblem(message) {
   $('cueTitle').focus();
 }
 function start() {
-  if (active || pendingStart || finalizing) return;
+  if (active || pendingStart || finalizing || loadingRecords || launcherBlocksStart()) return;
   let paragraph=null, run=null;
   if(integrated()) {
     try {run=studyRun || prepareStudyRun();paragraph=prepareParagraph(run);} catch(error) {startProblem(error.message);return;}
@@ -1940,14 +2084,16 @@ function exportData(kind) {
 }
 const sessionId=id();
 if(directStudy) $('touchEnabled').checked=true;
+$('touchEnabled').onchange=()=>setPhase(phase);
 $('connectTouch').onclick=async()=>{
-  if(active||pendingStart||finalizing)return;
+  if(active||pendingStart||finalizing||loadingRecords||launcherSwitching())return;
   $('start').disabled=true;$('connectTouch').disabled=true;
   try {await touchLink.choose();$('touchEnabled').checked=true;renderTouchStatus();if(touchLink.failure)notify(touchLink.failure);}
   catch(error){if(error.name!=='AbortError')notify(error.message);}
-  finally{$('connectTouch').disabled=!!active||!!pendingStart||finalizing;$('start').disabled=!!active||!!pendingStart||finalizing;}
+  finally{setPhase(phase);}
 };
 setInterval(async()=>{
+  if(launcherSwitching())return;
   await touchLink.poll();renderTouchStatus();
   if(active?.config.touchEnabled){
     if(Math.abs(Date.now()-(active.startedUnix+time()))>50 && active.touchClockIssue==null){active.touchClockIssue=time();logEvent('browser_clock_changed');notify('PC 시계 변경을 감지했습니다. 터치 시간 비교가 불완전하므로 앱과 페이지를 다시 시작하세요.');}
@@ -1966,7 +2112,7 @@ $('language').onchange=()=>{
 };
 $('customPrompt').oninput=resetPracticeText;
 function nextPrompt() {
-  if(active || pendingStart || finalizing) return;
+  if(active || pendingStart || finalizing || launcherSwitching()) return;
   if(integrated()) paragraphPracticeIndex++;
   else {
     if($('language').value==='custom'){$('customPrompt').focus();return;}
@@ -2040,7 +2186,8 @@ setInterval(()=>{if(active){active.lastSavedMs=time();persist(active);}},1000);
     }
     if(recovered)notify(`${recovered}개의 진행 중 기록을 마지막 저장 시점까지 복구했습니다. 불완전한 회차로 표시했습니다.`);
   }catch{storageBroken=true;notify('이 환경에서는 브라우저 저장소를 사용할 수 없습니다. 파일 내보내기는 가능합니다. 창을 닫기 전에 데이터를 저장하세요.');}
-  $('start').disabled=false;$('start').innerHTML='<span>●</span> 로깅 시작';$('trialLabel').textContent=`TRIAL ${String(records.length+1).padStart(2,'0')}`;
+  loadingRecords=false;setPhase(phase);$('trialLabel').textContent=`TRIAL ${String(records.length+1).padStart(2,'0')}`;
   renderRecords();
+  await nativeLauncher.refresh(true);
 })();
 </script></body></html>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>StudyLauncher</AssemblyName>
+    <RootNamespace>TapBoard.StudyLauncher</RootNamespace>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Runtime.Serialization" />
+    <EmbeddedResource Include="../../tapboard-test.html"><LogicalName>tapboard-test.html</LogicalName></EmbeddedResource>
+  </ItemGroup>
+</Project>

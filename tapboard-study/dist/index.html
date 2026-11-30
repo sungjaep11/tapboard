@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Tapboard+ 타이핑 실험 및 이벤트 기록 도구"><title>Tapboard+ · Typing lab</title>
-<link rel="stylesheet" href="styles.css"><script src="metrics.js" defer></script><script src="touch.js" defer></script><script src="phrases.js" defer></script><script src="paragraph.js" defer></script><script src="convboard.js" defer></script><script src="maps.js" defer></script><script src="protocol.js" defer></script><script src="app.js" defer></script>
+<link rel="stylesheet" href="styles.css"><script src="metrics.js" defer></script><script src="touch.js" defer></script><script src="phrases.js" defer></script><script src="paragraph.js" defer></script><script src="convboard.js" defer></script><script src="maps.js" defer></script><script src="launcher.js" defer></script><script src="protocol.js" defer></script><script src="app.js" defer></script>
 </head>
 <body>
 <header class="topbar"><a class="brand" href="./"><span class="brand-icon">t<span>+</span></span>tapboard<span class="brand-plus">+</span><span class="lab-label">TYPING LAB</span></a><div class="local-tag"><i></i> 이 브라우저에 저장</div></header>
@@ -11,7 +11,9 @@
 <div class="heading"><div><div class="eyebrow">EXPERIMENT WORKSPACE / 01</div><h1>타이핑을 관찰하는 공간.</h1><p>손을 쉬고, 문장을 입력하고, 각 순간을 기록하세요.</p></div><button id="exportAll" class="button secondary">↓ 전체 데이터 <span>JSON</span></button></div>
 <div id="notice" class="notice" role="status" hidden></div>
 <section class="panel touch-panel" aria-label="Tapboard 터치 로그 연결">
-<div class="touch-header"><div><div class="eyebrow">PHYSICAL TOUCH / AUTO LOGGING</div><h2>실제 접촉에서 레스팅을 측정합니다.</h2></div><div class="export-buttons"><a class="button secondary" href="downloads/ConvBoard-Windows.zip" download>↓ Windows 실험 앱 2종</a><a id="directPage" class="button secondary" href="http://127.0.0.1:47831/">앱 직접 연결</a><button id="connectTouch" class="button secondary">↔ 터치 로그 연결</button></div></div>
+<div class="touch-header"><div><div class="eyebrow">PHYSICAL TOUCH / AUTO LOGGING</div><h2>실제 접촉에서 레스팅을 측정합니다.</h2></div><div class="export-buttons"><a class="button secondary" href="downloads/ConvBoard-Windows.zip" download>↓ Windows 실험 앱 2종</a><a id="directPage" class="button secondary" href="http://127.0.0.1:47831/" target="_blank" rel="noopener">기존 앱 직접 연결 ↗</a><button id="connectTouch" class="button secondary">↔ 터치 로그 연결</button></div></div>
+<div class="launcher-controls" aria-label="Windows 키보드 실행"><button id="launchConvboard" class="button secondary" type="button">ConvBoard 실행 / 전환</button><button id="launchTapboard" class="button secondary" type="button">TapBoard 실행 / 전환</button><button id="openLauncher" class="text-button" type="button">앱 제어 페이지 열기 ↗</button><span id="launcherStatus" role="status"></span></div>
+<p id="launcherHint" class="muted-text">처음 한 번 Windows 앱 ZIP의 Enable-HTML-Launcher.cmd를 실행하세요. 실행 버튼을 누르면 새 앱 제어 페이지가 열립니다.</p>
 <div class="touch-options"><label id="touchSwitch" class="check-label"><input id="touchEnabled" type="checkbox"> 터치 기반 자동 측정 사용</label><label id="thresholdSetup" for="touchThreshold">레스팅 기준 (ms) <input id="touchThreshold" required type="number" min="50" max="10000" step="10" value="300"></label><span id="touchStatus" role="status">연결 안 됨</span><strong id="physicalRest">— s</strong></div>
 <p id="touchInfo" class="muted-text">같은 PC의 Chrome / Edge에서 <b>문서 → TapBoard-Experiments → 최신 touch-*.jsonl</b>을 선택하세요. 기준 시간을 넘긴 접촉의 초과 구간을 자동 합산합니다. 여러 손가락의 겹친 시간은 한 번만 세며, Shift 등 보조 키와 반복 키의 홀드는 제외합니다.</p>
 </section>
@@ -30,7 +32,7 @@
 <label for="pitchMm">키 간격 (mm)</label><input id="pitchMm" type="number" step="any" min="1" value="19.5">
 <div id="convSetup" hidden><label for="convSource">ConvBoard 실행 방식</label><select id="convSource"><option value="native">Windows 앱 · ConvBoard.exe</option><option value="browser">브라우저 키보드 창</option></select><p class="muted-text">Windows 앱을 아래 화면에서 실행하고 위쪽에서 실험 페이지를 여세요.</p><div id="convBrowserSetup" hidden><button type="button" id="openConv" class="button secondary">아래 화면 ConvBoard 열기</button><p class="muted-text">아래 화면에서 전체 화면 버튼을 누르세요. 이 조건에서는 Windows 키보드 앱을 닫습니다.</p></div></div>
 </div>
-<div id="legacyCondition" hidden><label for="condition">키보드 조건</label><select id="condition"><option>Tapboard+</option><option>Tapboard+ · Overlay</option><option>일반 터치 키보드</option><option>물리 키보드</option><option>기타</option></select></div>
+<div id="legacyCondition" hidden><label for="condition">키보드 조건</label><select id="condition"><option>Tapboard+</option><option>Tapboard+ · Overlay</option><option>ConvBoard</option><option>ConvBoard · 필름</option><option>일반 터치 키보드</option><option>물리 키보드</option><option>기타</option></select></div>
 <div class="field-row"><div><label for="block">블록</label><input id="block" type="number" min="1" max="999" value="1"></div><div><label for="trialKind">측정 구분</label><select id="trialKind"><option value="measured">본 실험</option><option value="practice">연습</option></select></div></div>
 <div id="legacyPrompt" hidden><label for="language">프롬프트 세트</label><select id="language"><option value="en">English · MacKenzie 500문장</option><option value="ko">한국어 · 짧은 문장</option><option value="custom">직접 입력</option></select>
 <div id="customWrap" hidden><label for="customPrompt">사용자 문장 (최대 500자)</label><textarea id="customPrompt" maxlength="500" rows="3">the quick brown fox jumps over the lazy dog.</textarea></div>

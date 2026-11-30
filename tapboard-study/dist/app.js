@@ -1,8 +1,8 @@
 'use strict';
 const $ = id => document.getElementById(id), M = TapMetrics, T = TapTouch;
-const directStudy = globalThis.location?.origin === 'http://127.0.0.1:47831';
+const directStudy = ['http://127.0.0.1:47831',TapLauncher.origin].includes(globalThis.location?.origin);
 const touchLink = directStudy ? new T.LocalLink(() => !!(active?.config.touchEnabled && !browserTrial(active)) || !!(pendingStart && !browserTrial(pendingStart)) || finalizing) : new T.FileLink();
-let finalizing = false;
+let finalizing = false, loadingRecords = true;
 function summary(trial, now = trial.endMs ?? trial.lastSavedMs ?? 0) {
   const touch=T.summarize(trial.touch,now);
   if(!trial.paragraph) return {...M.summarize(trial,now),...touch};
@@ -119,16 +119,18 @@ function setPhase(next) {
   const running=!!active || !!pendingStart;
   $('state').textContent=({ready:'자유 연습',waiting:'시작 대기',countdown:'5초 준비',baseline:'레스팅 중',typing:'기록 중',rest:'레스팅 중',done:finalizing?'저장 중':'회차 종료'})[next];
   $('state').classList.toggle('active',running);
-  for (const name of ['connectTouch','touchEnabled','touchThreshold']) $(name).disabled=running||finalizing;
-  $('settings').disabled=running||finalizing; $('start').disabled=running||finalizing; $('nextPrompt').disabled=running||finalizing;
+  const locked=running||finalizing||loadingRecords||launcherSwitching();
+  for (const name of ['connectTouch','touchEnabled','touchThreshold']) $(name).disabled=locked;
+  $('settings').disabled=locked; $('start').disabled=locked||launcherBlocksStart(); $('nextPrompt').disabled=locked;
   $('start').hidden=running; $('begin').hidden=!running; $('begin').disabled=next!=='waiting'||finalizing;
   $('nextPrompt').hidden=integrated() && running;
   $('rest').disabled=!['typing','rest'].includes(next); $('finish').disabled=!['typing','rest'].includes(next); $('abort').disabled=!running;
   $('rest').textContent=next==='rest'?'▶ 입력 재개':'Ⅱ 레스팅';
-  $('typing').disabled=finalizing || next==='waiting' || next==='countdown' || next==='baseline' || next==='rest';
+  $('typing').disabled=finalizing || launcherSwitching() || next==='waiting' || next==='countdown' || next==='baseline' || next==='rest';
   $('recordingDot').classList.toggle('live-dot',!!active);
   $('recordingStatus').textContent=next==='waiting'?(active?'이벤트 기록 중 · 피험자의 시작을 기다리고 있습니다':'피험자의 시작을 기다리고 있습니다'):pendingStart?'준비 중 · 타이머가 끝나면 기록을 시작합니다':active?'이 회차의 이벤트를 기록하고 있습니다':storageBroken?'저장 실패 · 파일로 내보내세요':'기록 대기 중';
   $('start').innerHTML=next==='done'?'<span>●</span> 다음 회차 로깅':'<span>●</span> 로깅 시작';
+  renderLauncherControls();
 }
 function showPractice() {
   setPhase('ready');
@@ -152,7 +154,7 @@ function startProblem(message) {
   $('cueTitle').focus();
 }
 function start() {
-  if (active || pendingStart || finalizing) return;
+  if (active || pendingStart || finalizing || loadingRecords || launcherBlocksStart()) return;
   let paragraph=null, run=null;
   if(integrated()) {
     try {run=studyRun || prepareStudyRun();paragraph=prepareParagraph(run);} catch(error) {startProblem(error.message);return;}
@@ -348,14 +350,16 @@ function exportData(kind) {
 }
 const sessionId=id();
 if(directStudy) $('touchEnabled').checked=true;
+$('touchEnabled').onchange=()=>setPhase(phase);
 $('connectTouch').onclick=async()=>{
-  if(active||pendingStart||finalizing)return;
+  if(active||pendingStart||finalizing||loadingRecords||launcherSwitching())return;
   $('start').disabled=true;$('connectTouch').disabled=true;
   try {await touchLink.choose();$('touchEnabled').checked=true;renderTouchStatus();if(touchLink.failure)notify(touchLink.failure);}
   catch(error){if(error.name!=='AbortError')notify(error.message);}
-  finally{$('connectTouch').disabled=!!active||!!pendingStart||finalizing;$('start').disabled=!!active||!!pendingStart||finalizing;}
+  finally{setPhase(phase);}
 };
 setInterval(async()=>{
+  if(launcherSwitching())return;
   await touchLink.poll();renderTouchStatus();
   if(active?.config.touchEnabled){
     if(Math.abs(Date.now()-(active.startedUnix+time()))>50 && active.touchClockIssue==null){active.touchClockIssue=time();logEvent('browser_clock_changed');notify('PC 시계 변경을 감지했습니다. 터치 시간 비교가 불완전하므로 앱과 페이지를 다시 시작하세요.');}
@@ -374,7 +378,7 @@ $('language').onchange=()=>{
 };
 $('customPrompt').oninput=resetPracticeText;
 function nextPrompt() {
-  if(active || pendingStart || finalizing) return;
+  if(active || pendingStart || finalizing || launcherSwitching()) return;
   if(integrated()) paragraphPracticeIndex++;
   else {
     if($('language').value==='custom'){$('customPrompt').focus();return;}
@@ -448,6 +452,7 @@ setInterval(()=>{if(active){active.lastSavedMs=time();persist(active);}},1000);
     }
     if(recovered)notify(`${recovered}개의 진행 중 기록을 마지막 저장 시점까지 복구했습니다. 불완전한 회차로 표시했습니다.`);
   }catch{storageBroken=true;notify('이 환경에서는 브라우저 저장소를 사용할 수 없습니다. 파일 내보내기는 가능합니다. 창을 닫기 전에 데이터를 저장하세요.');}
-  $('start').disabled=false;$('start').innerHTML='<span>●</span> 로깅 시작';$('trialLabel').textContent=`TRIAL ${String(records.length+1).padStart(2,'0')}`;
+  loadingRecords=false;setPhase(phase);$('trialLabel').textContent=`TRIAL ${String(records.length+1).padStart(2,'0')}`;
   renderRecords();
+  await nativeLauncher.refresh(true);
 })();

@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const dist = path.join(__dirname, '..', 'dist');
 
-async function app(restSeconds = 3, standalone = false) {
+async function app(restSeconds = 3, standalone = false, options = {}) {
   let now = 10000, sequence = 0;
   const epoch = 1800000000000, intervals = [], elements = new Map();
   const document = {hidden: false, activeElement: null, addEventListener() {}};
@@ -61,10 +61,11 @@ async function app(restSeconds = 3, standalone = false) {
     crypto: {randomUUID: () => `test-${++sequence}`}, TextDecoder, Blob,
     indexedDB: {open() {throw new Error('Storage unavailable in test');}},
     setInterval(callback, delay) {intervals.push({callback, delay});},
-    setTimeout() {}, addEventListener() {}
+    setTimeout() {}, clearTimeout() {}, addEventListener() {}, AbortController,
+    ...options
   });
   context.window = context;
-  const files = ['metrics.js', 'touch.js', 'phrases.js', 'paragraph.js', 'convboard.js', 'maps.js', 'protocol.js', 'app.js'];
+  const files = ['metrics.js', 'touch.js', 'phrases.js', 'paragraph.js', 'convboard.js', 'maps.js', 'launcher.js', 'protocol.js', 'app.js'];
   const bundled = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
   if (standalone) assert.equal(bundled.length, files.length);
   for (const [index, file] of files.entries()) {
@@ -253,4 +254,121 @@ test('free practice remains editable before logging and after a finished trial',
   assert.equal(page.read('active'), null);
   assert.equal(page.read('records[0].text'), 'recorded');
   assert.equal(input.value, 'more practice');
+});
+
+function launcherService(initialKeyboard='convboard') {
+  const calls=[];
+  let keyboard=initialKeyboard, sequence=0, getNow=()=>1800000000000;
+  let pending=null, touchKeyboard=null, holdSwitch=false;
+  const state=()=>({keyboard,ready:!!keyboard,switching:false,error:null});
+  const response=body=>({ok:true,status:200,json:async()=>body});
+  return {
+    calls, setClock:fn=>{getNow=fn;}, hold:()=>{holdSwitch=true;},
+    mismatch:value=>{touchKeyboard=value;},
+    release:()=>{holdSwitch=false;pending?.();pending=null;},
+    fetch:async(path,options)=>{
+      calls.push({path,options});
+      if(path==='/launcher/status')return response(state());
+      if(path.startsWith('/launcher/switch/')) {
+        if(holdSwitch)await new Promise(resolve=>{pending=resolve;});
+        keyboard=path.split('/').at(-1);return response(state());
+      }
+      if(path.startsWith('/touch')) {
+        const now=getNow(), source=touchKeyboard || keyboard;
+        return response({session:{schema:'tapboard-touch/v1',type:'session',seq:0,t:0,
+          sessionId:source+'-'+(++sequence),keyboard:source==='convboard'?'ConvBoard':'TapBoard+',
+          widthPx:1280,widthMm:300,pitchPx:83,startedUnixMs:now},cursor:1,seed:[],
+          heartbeat:{type:'heartbeat',seq:1,t:0,wallUnixMs:now}});
+      }
+      throw new Error('Unexpected request '+path);
+    }
+  };
+}
+
+test('helper-origin initial launch synchronizes the native source and switching preserves saved trials', async () => {
+  const service=launcherService();
+  const page=await app(0,false,{location:{origin:'http://127.0.0.1:47832'},fetch:service.fetch});
+  service.setClock(()=>page.read('Date.now()'));
+  assert.equal(page.read('directStudy'),true);
+  assert.equal(page.read('touchLink instanceof TapTouch.LocalLink'),true);
+  assert.equal(page.read('nativeLauncher.synced'),true);
+  assert.equal(page.get('studyCondition').value,'A');
+  assert.equal(page.get('condition').value,'ConvBoard');
+  assert.equal(page.get('convSource').value,'native');
+  assert.equal(page.get('start').disabled,false);
+
+  // Keep a browser-only aborted trial; switching must not clear its events or transcription.
+  page.get('touchEnabled').checked=false;page.get('touchEnabled').onchange();
+  await page.click('start');
+  const postCount=()=>service.calls.filter(c=>c.options.method==='POST').length;
+  assert.equal(page.get('launchTapboard').disabled,true);
+  assert.equal(await page.get('launchTapboard').onclick(),false);
+  assert.equal(postCount(),0);
+  await page.click('begin');
+  page.get('typing').value='saved';page.get('typing').dispatch('input',{inputType:'insertText',isComposing:false});
+  await page.click('rest');
+  assert.equal(await page.get('launchTapboard').onclick(),false);
+  await page.click('abort');
+  const saved=page.read('JSON.stringify(records[0])');
+  assert.equal(page.read('records[0].status'),'aborted');
+
+  page.get('studyCondition').value='B';
+  const popup={closed:false,close(){this.closed=true;}};
+  page.context.popup=popup;page.read('conv.win=popup');
+  service.hold();
+  const switching=page.get('launchTapboard').onclick();
+  assert.equal(page.get('settings').disabled,true);assert.equal(page.get('start').disabled,true);
+  await page.get('start').onclick();assert.equal(page.read('active'),null);
+  assert.equal(popup.closed,false);
+  await Promise.resolve();service.release();await switching;
+  assert.equal(page.get('studyCondition').value,'D');
+  assert.equal(page.get('condition').value,'Tapboard+ · Overlay');
+  assert.equal(page.get('mapCondition').value,'D');
+  assert.equal(popup.closed,true);
+  assert.equal(page.get('start').disabled,false);assert.equal(page.get('settings').disabled,false);
+  assert.equal(page.read('touchLink.journal.meta.keyboard'),'TapBoard+');
+  assert.equal(page.read('JSON.stringify(records[0])'),saved);
+});
+
+test('wrong native touch source blocks logging and keeps popup and condition until a successful retry',async()=>{
+  const service=launcherService('tapboard');
+  const page=await app(0,false,{location:{origin:'http://127.0.0.1:47832'},fetch:service.fetch});
+  page.get('studyCondition').value='D';
+  const popup={closed:false,close(){this.closed=true;}};
+  page.context.popup=popup;page.read('conv.win=popup');
+  service.mismatch('tapboard');
+  assert.equal(await page.get('launchConvboard').onclick(),false);
+  assert.equal(page.get('studyCondition').value,'D');assert.equal(popup.closed,false);
+  assert.equal(page.get('start').disabled,true);assert.equal(page.get('launchConvboard').disabled,false);
+  assert.match(page.get('launcherStatus').textContent,/터치 연결/);
+  service.mismatch(null);
+  assert.equal(await page.get('launchConvboard').onclick(),true);
+  assert.equal(page.get('studyCondition').value,'B');assert.equal(popup.closed,true);
+  assert.equal(page.get('condition').value,'ConvBoard · 필름');
+  assert.equal(page.get('start').disabled,false);
+
+  page.get('protocol').value='paragraph';page.get('protocol').onchange();
+  await page.click('start');
+  assert.equal(page.read('phase'),'waiting');
+  assert.equal(await page.get('launchTapboard').onclick(),false);
+  await page.click('begin');
+  assert.equal(page.read('phase'),'countdown');
+  assert.equal(page.get('launchTapboard').disabled,true);
+  assert.equal(await page.get('launchTapboard').onclick(),false);
+  await page.click('abort');assert.equal(page.get('launchTapboard').disabled,false);
+});
+
+test('helper with no native app retains single no-touch logging and browser ConvBoard mode',async()=>{
+  const page=await app(0,false,{location:{origin:'http://127.0.0.1:47832'},fetch:async()=>({ok:true,status:200,
+    json:async()=>({keyboard:null,ready:false,switching:false,error:null})})});
+  assert.equal(page.get('start').disabled,true);
+  page.get('touchEnabled').checked=false;page.get('touchEnabled').onchange();
+  assert.equal(page.get('start').disabled,false);
+  await page.click('start');assert.equal(page.read('phase'),'waiting');
+  await page.click('abort');
+  page.get('protocol').value='paragraph';page.get('studyCondition').value='A';page.get('convSource').value='browser';
+  page.get('protocol').onchange();
+  assert.equal(page.read('launcherBlocksStart()'),false);
+  assert.equal(page.get('start').disabled,false);
+  assert.equal(page.get('openConv').disabled,false);
 });
