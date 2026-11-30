@@ -32,15 +32,15 @@
 <section class="panel typing-panel">
 <div class="section-title"><span class="step">02</span><h2>타이핑 세션</h2><span id="state" class="state">준비됨</span></div>
 <div class="session-meta"><span id="trialLabel">TRIAL 01</span><span id="phraseLabel">ENGLISH / 01</span><button id="nextPrompt" class="text-button">다른 문장 ↗</button></div>
-<div id="cue" class="cue" role="status"><span id="cueIcon">↳</span><div><strong id="cueTitle">편안하게 준비하세요</strong><p id="cueText">기록을 시작하면 레스팅 후 입력 신호가 표시됩니다.</p></div><span id="countdown"></span></div>
+<div id="cue" class="cue" role="status"><span id="cueIcon">↳</span><div><strong id="cueTitle">편안하게 준비하세요</strong><p id="cueText">로깅 시작 후, 피험자가 시작 버튼을 누르면 레스팅과 타이핑이 진행됩니다.</p></div><span id="countdown"></span></div>
 <div class="prompt-label">아래 문장을 그대로 입력하세요 <span id="progressLabel">0 / 0</span></div>
 <div id="prompt" class="prompt" aria-label="입력할 문장"></div>
 <div class="progress-track"><div id="progressBar"></div></div>
 <label for="typing" class="sr-only">타이핑 입력 영역</label>
 <textarea id="typing" class="typing" placeholder="입력 신호가 나타나면 여기에 타이핑하세요…" rows="3" disabled spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
 <div class="input-caption"><span>공백·대소문자·문장부호를 포함합니다.</span><span>붙여넣기 차단 · 한글 IME 지원</span></div>
-<div class="controls"><button id="start" class="button primary"><span>●</span> 로깅 시작</button><button id="rest" class="button secondary" disabled>Ⅱ 레스팅</button><button id="finish" class="button dark" disabled>회차 완료 ↗</button><button id="abort" class="text-button muted" disabled>중단</button></div>
-<div class="recording-line"><span id="recordingDot" class="tiny-dot"></span><span id="recordingStatus">기록 대기 중</span><span id="elapsed">00:00.0</span></div>
+<div class="controls"><button id="start" class="button primary"><span>●</span> 로깅 시작</button><button id="begin" class="button primary" hidden disabled><span>▶</span> 시작</button><button id="rest" class="button secondary" disabled>Ⅱ 레스팅</button><button id="finish" class="button dark" disabled>회차 완료 ↗</button><button id="abort" class="text-button muted" disabled>중단</button></div>
+<div class="recording-line"><span id="recordingDot" class="tiny-dot"></span><span id="recordingStatus">기록 대기 중</span><span id="elapsed" title="피험자가 시작 버튼을 누른 뒤 경과 시간" aria-label="시작 버튼을 누른 뒤 경과 시간">00:00.0</span></div>
 </section>
 </div>
 <section class="metrics" aria-label="실시간 측정값">

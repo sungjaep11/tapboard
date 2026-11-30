@@ -35,6 +35,25 @@ test('key latency, repeat, dwell and IKI come from received keys',()=>{
   const m=M.summarize(trial({events:[{type:'keydown',typingKey:true,key:'a',code:'KeyA',t:1200},{type:'keydown',typingKey:true,key:'a',code:'KeyA',repeat:true,t:1300},{type:'keyup',code:'KeyA',t:1500}]}));
   assert.equal(m.first_key_after_cue_ms,200);assert.equal(m.mean_iki_ms,100);assert.equal(m.mean_key_dwell_ms,300);assert.equal(m.repeat_count,1);
 });
+
+test('participant timing excludes preparation without changing logging timestamps',()=>{
+  const m=M.summarize(trial({participantStartMs:10000,cueMs:13000,endMs:16000,
+    rests:[{start:10000,end:13000}],events:[{type:'keydown',typingKey:true,t:13400}]}));
+  assert.equal(m.participant_start_ms,10000);assert.equal(m.task_duration_ms,6000);
+  assert.equal(m.first_key_after_participant_start_ms,3400);
+  assert.equal(m.first_key_after_cue_ms,400);assert.equal(m.instructed_rest_ms,3000);
+  assert.equal(m.duration_ms,16000);assert.equal(m.first_key_from_start_ms,13400);
+});
+
+test('waiting and legacy trials have no participant timing, while zero is a valid start',()=>{
+  for (const participantStartMs of [null,undefined]) {
+    const m=M.summarize(trial({participantStartMs}));
+    assert.equal(m.participant_start_ms,null);assert.equal(m.task_duration_ms,null);
+    assert.equal(m.first_key_after_participant_start_ms,null);
+  }
+  const m=M.summarize(trial({participantStartMs:0,events:[{type:'keydown',typingKey:true,t:200}]}));
+  assert.equal(m.task_duration_ms,9000);assert.equal(m.first_key_after_participant_start_ms,200);
+});
 test('focus loss invalidates unmatched key holds',()=>{
   const m=M.summarize(trial({events:[{type:'keydown',code:'KeyA',t:1200},{type:'blur',t:1300},{type:'keyup',code:'KeyA',t:2000}]}));
   assert.equal(m.mean_key_dwell_ms,null);assert.equal(m.focus_loss_count,1);

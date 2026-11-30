@@ -41,6 +41,7 @@
     const typingMs = first === null || last === null ? 0 : last-first;
     const min = typingMs/60000;
     const cue = t.cueMs ?? null;
+    const participantStart = t.participantStartMs ?? null;
     const keyTimes = keys.map(e=>e.t);
     const gaps = keyTimes.slice(1).map((v,i)=>v-keyTimes[i]);
     const points = [cue,...keyTimes,now].filter(v=>v!==null && v>= (cue ?? now));
@@ -55,6 +56,9 @@
     const hidden = union(events.filter(e=>e.type==='hidden').map(e=>[e.t,events.find(f=>f.type==='visible'&&f.t>=e.t)?.t ?? now]));
     return {
       duration_ms: now, instructed_rest_ms: sum(rests.map(([a,b])=>b-a)), rest_count: rests.length,
+      participant_start_ms: participantStart,
+      task_duration_ms: participantStart!==null ? Math.max(0,now-participantStart) : null,
+      first_key_after_participant_start_ms: participantStart!==null && keys.length ? keys[0].t-participantStart : null,
       cue_ms: cue, first_key_from_start_ms: keys[0]?.t ?? null,
       first_key_after_cue_ms: cue!==null && keys.length ? keys[0].t-cue : null,
       first_text_after_cue_ms: cue!==null && first!==null ? first-cue : null,
