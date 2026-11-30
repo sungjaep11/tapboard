@@ -40,7 +40,7 @@
 <div class="setup-foot"><span class="tiny-dot"></span><p>설정은 회차 시작 시 고정됩니다.<br>로깅한 연습 회차는 ‘연습’으로 표시합니다.</p></div>
 </aside>
 <section class="panel typing-panel">
-<div class="section-title"><span class="step">02</span><h2>타이핑 세션</h2><span id="state" class="state">자유 연습</span></div>
+<div class="section-title session-header"><span class="step">02</span><h2>타이핑 세션</h2><div class="session-actions"><span id="state" class="state">자유 연습</span><div class="controls"><button id="start" class="button primary"><span>●</span> 로깅 시작</button><button id="begin" class="button primary" hidden disabled><span>▶</span> 시작</button><button id="rest" class="button secondary" disabled>Ⅱ 레스팅</button><button id="finish" class="button dark" disabled>회차 완료 ↗</button><button id="abort" class="text-button muted" disabled>중단</button></div></div></div>
 <div class="session-meta"><span id="trialLabel">TRIAL 01</span><span id="phraseLabel">ENGLISH / 01</span><button id="nextPrompt" class="text-button">다른 문장 ↗</button></div>
 <noscript>실험을 실행하려면 이 파일을 Chrome 또는 Edge로 열고 JavaScript를 허용하세요.</noscript>
 <div id="cue" class="cue" role="status"><span id="cueIcon">↳</span><div><strong id="cueTitle" tabindex="-1">실험 페이지 준비 중</strong><p id="cueText">이 안내가 계속 보이면 HTML 파일을 Chrome 또는 Edge에서 직접 여세요.</p></div><span id="countdown"></span></div>
@@ -49,7 +49,6 @@
 <textarea id="typing" class="typing" aria-label="따라 치기" aria-describedby="prompt" placeholder="여기에 따라 치세요" rows="1" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
 <div class="progress-track"><div id="progressBar"></div></div>
 <div class="input-caption"><span>공백·대소문자·문장부호를 포함합니다.</span><span>붙여넣기 차단 · 한글 IME 지원</span></div>
-<div class="controls"><button id="start" class="button primary"><span>●</span> 로깅 시작</button><button id="begin" class="button primary" hidden disabled><span>▶</span> 시작</button><button id="rest" class="button secondary" disabled>Ⅱ 레스팅</button><button id="finish" class="button dark" disabled>회차 완료 ↗</button><button id="abort" class="text-button muted" disabled>중단</button></div>
 <div class="recording-line"><span id="recordingDot" class="tiny-dot"></span><span id="recordingStatus">기록 대기 중</span><span id="elapsed" title="피험자가 시작 버튼을 누른 뒤 경과 시간" aria-label="시작 버튼을 누른 뒤 경과 시간">00:00.0</span></div>
 </section>
 </div>
