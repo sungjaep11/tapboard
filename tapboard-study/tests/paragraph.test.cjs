@@ -645,7 +645,7 @@ test('paragraph count validates and creates consecutive three-phrase MacKenzie p
   run("$('paragraphCount').value='2';$('paragraphCount').onchange();var plan=prepareStudyRun()");
   assert.deepEqual(JSON.parse(run('JSON.stringify(plan.paragraphs)')),[
     [FIRST_PHRASE,SECOND_PHRASE,THIRD_PHRASE],
-    ['breathing is difficult','I can see the rings on Saturn','physics and chemistry are hard']
+    ['breathing is difficult','i can see the rings on saturn','physics and chemistry are hard']
   ]);
   run("$('paragraphCount').value='100';$('paragraphCount').onchange();plan=prepareStudyRun()");
   assert.equal(run('plan.paragraphs.length'),100);
