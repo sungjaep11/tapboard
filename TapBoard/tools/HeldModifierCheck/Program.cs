@@ -93,6 +93,19 @@ internal static class Program
         }
         using (var r = new Rig())
         {
+            r.Down("Shift", 1); r.Down("Ctrl", 2);
+            r.Expect("10:0,11:0");
+            r.Down("a", 3); r.Down("b", 4); r.Down("c", 5);
+            Check(!r.Controller.IsLocked, "Three ordinary keys plus modifiers incorrectly locked");
+            r.Up("c", 5); r.Up("b", 4);
+            r.Expect("");
+            r.Up("a", 3);
+            r.Expect("41:0,41:2,42:0,42:2,43:0,43:2");
+            r.Up("Shift", 1); r.Up("Ctrl", 2);
+            r.Expect("10:2,11:2");
+        }
+        using (var r = new Rig())
+        {
             r.Down("a", 1); r.Tap("b", 2);
             r.Expect("");
             System.Threading.Thread.Sleep(KeyboardSettings.Current.TapDurationMs + 20);
@@ -106,8 +119,13 @@ internal static class Program
         using (var r = new Rig())
         {
             r.Down("a", 1); r.Tap("b", 2); r.Down("c", 3); r.Down("d", 4);
-            Check(r.Controller.IsLocked, "Third distinct key did not cancel buffered taps");
+            Check(!r.Controller.IsLocked, "Three distinct keys incorrectly cancelled buffered taps");
+            r.Down("e", 5);
+            Check(r.Controller.IsLocked, "Fourth distinct key did not cancel buffered taps");
             r.Up("a", 1); r.Up("c", 3); r.Up("d", 4);
+            Check(r.Controller.IsLocked, "Unlocked before the fourth contact lifted");
+            r.Up("e", 5);
+            Check(!r.Controller.IsLocked, "All released contacts did not unlock");
             r.Controller.Repeat();
             r.Expect("");
             r.Down("a", 1); r.Tap("b", 2);
@@ -270,6 +288,7 @@ internal static class Program
         // Instantaneous synthetic taps; production timing is checked separately.
         ConfigurationManager.AppSettings.Set("TapMinDurationMs", "0");
         ConfigurationManager.AppSettings.Set("ExperimentLogging", "false");
+        Check(KeyboardSettings.Current.MaxActiveKeys == 3, "Default ordinary-key limit must be three");
         CheckTapOrder();
         CheckConventionalReleases();
 
@@ -378,9 +397,11 @@ internal static class Program
             r.Down("Shift", 1); r.Down("Ctrl", 2); r.Down("Alt", 3); r.Down("Win", 4);
             r.Events.Clear();
             r.Down("a", 5); r.Down("s", 6); r.Down("d", 7);
+            Check(!r.Controller.IsLocked && r.Injected.Count == 4, "Three ordinary keys disturbed held modifiers");
+            r.Down("f", 8);
             Check(r.Controller.IsLocked && r.Injected.Count == 0, "Lock did not release native modifiers");
             r.Expect("10:2,11:2,12:2,5B:3");
-            r.Up("a", 5); r.Up("s", 6); r.Up("d", 7);
+            r.Up("a", 5); r.Up("s", 6); r.Up("d", 7); r.Up("f", 8);
             Check(r.Controller.IsLocked, "Lock ignored remaining modifier contacts");
             r.Up("Shift", 1); r.Up("Ctrl", 2); r.Up("Alt", 3); r.Up("Win", 4);
             Check(!r.Controller.IsLocked, "All released contacts did not unlock");

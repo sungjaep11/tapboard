@@ -29,9 +29,9 @@ and normal exit, not on foreground-window changes. Modifiers already held on
 a physical keyboard are not acquired or released by TapBoard; if that hold
 ends, TapBoard acquires its own hold before the next ordinary key.
 
-At most two distinct non-modifier keys may be touched. Shift, Ctrl, Alt and
+At most three distinct non-modifier keys may be touched. Shift, Ctrl, Alt and
 Win contacts are tracked separately and do not consume this limit, allowing
-shortcuts such as Ctrl+Shift+arrow. A third non-modifier key cancels pending
+shortcuts such as Ctrl+Shift+arrow. A fourth non-modifier key cancels pending
 taps, stops repeats, releases all injected modifiers, and locks the keyboard.
 All key contacts, including modifiers, must lift before typing resumes.
 Multiple contacts on the same key count as one key; blank-area contacts do
@@ -78,7 +78,7 @@ fall back to 10 ms, or maximum minus 1 when the maximum is 10 ms or less.
 Normal repeat keys and modifiers are unaffected. Young contacts remain visually
 pending until they expire or lift; the minimum does not delay touch feedback.
 TapDurationMs / TapDistancePixels: exclusive maximum tap thresholds (300 / 60).
-MaxActiveKeys: distinct non-modifier key limit (2); modifiers do not count.
+MaxActiveKeys: distinct non-modifier key limit (3); modifiers do not count.
 SameKeyMinIntervalMs: suppress consecutive same-key accepted taps less than
 100 ms apart (0 disables). Different intervening keys or changed software
 modifiers are not suppressed. Normal held-key repeat is unaffected. Suppression

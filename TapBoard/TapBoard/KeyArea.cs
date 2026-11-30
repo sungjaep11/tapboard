@@ -52,8 +52,8 @@ namespace TapBoard
         internal event Action<bool, bool, bool> ModifiersChanged;
         private void ProcessTouchInputs(WindowsTouchInput.NativeTouch[] inputs)
         {
-            // Inspect every new contact first: a third non-modifier key down
-            // must cancel pending taps before any earlier up is committed.
+            // Inspect every new contact first: exceeding the non-modifier key
+            // limit must cancel pending taps before any earlier up is committed.
             foreach (WindowsTouchInput.NativeTouch touch in inputs)
             {
                 if ((touch.flags & WindowsTouchInput.Down) == 0) continue;
