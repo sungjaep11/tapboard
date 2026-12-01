@@ -13,7 +13,9 @@
       this.locked=options.locked || (()=>false);
       this.onChange=options.onChange || (()=>{});
       this.onReady=options.onReady || (async()=>{});
-      this.openUri=options.openUri || (uri=>root.open(uri,'_blank','noopener'));
+      // Windows handles this protocol. Opening a new tab leaves about:blank
+      // behind, especially when the launcher has not been installed yet.
+      this.openUri=options.openUri || (uri=>root.location.assign(uri));
       this.now=options.now || (()=>Date.now());
       this.state={keyboard:null,ready:false,switching:false,error:null};
       this.initialized=!this.enabled;
@@ -78,7 +80,7 @@
       this.openUri('tapboard-study://open/');this.externalRequested=true;this.onChange();
     }
     message() {
-      if(!this.enabled) return this.externalRequested?'실행 요청을 보냈습니다. 새 앱 제어 페이지에서 연결 상태를 확인하세요.':'실행 버튼으로 앱 제어 페이지를 엽니다.';
+      if(!this.enabled) return this.externalRequested?'브라우저의 StudyLauncher 열기를 허용하세요. 반응이 없으면 tapboard-test.html 옆의 Enable-HTML-Launcher.cmd를 한 번 실행한 뒤 다시 누르세요.':'처음 사용한다면 Enable-HTML-Launcher.cmd를 한 번 실행하세요.';
       if(!this.initialized) return '앱 제어 도구에 연결 중…';
       if(this.operation || this.state.switching) return '키보드 앱을 전환하고 있습니다…';
       if(this.synchronizing) return '새 키보드의 터치 연결을 확인하고 있습니다…';
@@ -104,7 +106,7 @@ function renderLauncherControls() {
   $('launcherStatus').classList.toggle('connected',nativeLauncher.enabled && nativeLauncher.synced && nativeLauncher.state.ready);
   $('launcherHint').textContent=nativeLauncher.enabled?
     '회차를 완료하거나 중단한 뒤 키보드를 전환하세요. 연결을 확인하면 실험 조건이 자동으로 맞춰집니다.':
-    '처음 한 번 Windows 앱 ZIP의 Enable-HTML-Launcher.cmd를 실행하세요. 실행 버튼은 새 앱 제어 페이지를 엽니다. 이 페이지의 기록은 여기 보관됩니다.';
+    'tapboard-test.html 옆의 Enable-HTML-Launcher.cmd를 한 번 실행하세요. Windows 앱 ZIP을 받았다면 압축을 모두 푼 폴더에서 실행하세요. 연결 후에는 버튼으로 보드를 열 수 있습니다. 이 페이지의 기록은 여기 보관됩니다.';
 }
 async function selectNativeKeyboard(keyboard) {
   if(active || pendingStart || finalizing) throw new Error('진행 중인 회차를 먼저 완료하거나 중단하세요.');

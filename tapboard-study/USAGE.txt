@@ -24,11 +24,15 @@ tapboard-study는 일반 폴더로 함께 내려받습니다. submodule 명령�
 새 변경 사항은 작성한 컴퓨터에서 먼저 commit과 push를 해야 다른 컴퓨터에서 받을 수 있습니다.
 
 Windows Tapboard 앱
-tapboard-study/dist/downloads/ConvBoard-Windows.zip의 압축을 모두 풉니다.
+Git으로 받은 저장소에서는 최상위 Enable-HTML-Launcher.cmd를 한 번 실행하세요.
+동봉된 ZIP을 ConvBoard/run/StudyLauncher에 자동으로 풀고 실행 연결을 등록합니다. 기존 .config 설정은 유지됩니다.
+ZIP만 따로 받은 경우에는 tapboard-study/dist/downloads/ConvBoard-Windows.zip의 압축을 모두 풉니다.
 처음 한 번 Enable-HTML-Launcher.cmd를 실행하면 현재 Windows 사용자에게 HTML 실행 연결을 등록하고 실험 페이지를 엽니다.
 그 뒤에는 HTML 상단의 ConvBoard / TapBoard 실행·전환 버튼을 누르면 됩니다. 브라우저가 앱 열기를 물으면 허용하세요.
 설치된 연결은 같은 폴더의 StudyLauncher.exe만 실행합니다. 압축 해제 폴더를 옮기면 연결 설정을 다시 실행하세요.
 별도 등록 없이 StudyLauncher.exe를 직접 실행해도 앱 제어 페이지에서 두 키보드를 실행하고 전환할 수 있습니다.
+HTML 실행 버튼을 눌러도 키보드가 나타나지 않으면 위 연결 설정을 먼저 실행하세요. HTML만으로 Windows EXE를 직접 실행할 수는 없습니다.
+저장소 업데이트 후 앱 묶음을 갱신할 때는 StudyLauncher, TapBoard, ConvBoard를 종료하고 최상위 설정 파일을 다시 실행하세요.
 앱 제어 페이지 주소는 http://127.0.0.1:47832/ 입니다. Open-Study.url도 등록된 실행 도구를 통해 이 페이지를 엽니다.
 전환 버튼은 기존 키보드를 정상 종료한 뒤 선택한 키보드를 실행하고 새 터치 연결을 확인합니다.
 실험 조건은 필름 사용 여부를 유지해 A↔C, B↔D로 맞춥니다. 시작 대기·준비·로깅·저장 중에는 전환할 수 없습니다.

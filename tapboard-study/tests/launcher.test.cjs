@@ -97,8 +97,23 @@ test('file and legacy pages only request custom URIs and never fetch helper stat
     await client.switchTo('convboard');await client.switchTo('tapboard');client.open();
     assert.deepEqual(opened,['tapboard-study://convboard/','tapboard-study://tapboard/','tapboard-study://open/']);
     assert.equal(client.state.ready,false);assert.equal(client.synced,false);
-    assert.match(client.message(),/새 앱 제어 페이지/);
+    assert.match(client.message(),/Enable-HTML-Launcher\.cmd/);
   }
+});
+
+test('default external launch uses the current page without opening a blank tab',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs');
+  const opened=[];
+  const context=vm.createContext({
+    location:{assign:uri=>opened.push(uri)},
+    open:()=>assert.fail('External app launch must not create a browser tab')
+  });
+  vm.runInContext(fs.readFileSync(require.resolve('../dist/launcher.js'),'utf8'),context);
+  const client=new context.TapLauncher.Client({origin:'null'});
+  await client.switchTo('convboard');await client.switchTo('tapboard');client.open();
+  assert.deepEqual(opened,['tapboard-study://convboard/','tapboard-study://tapboard/','tapboard-study://open/']);
+  assert.equal(client.state.ready,false);
+  assert.match(client.message(),/반응이 없으면/);
 });
 
 test('initial unavailable helper status is recoverable on a later bounded poll',async()=>{

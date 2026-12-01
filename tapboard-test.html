@@ -43,7 +43,7 @@
 <section class="panel touch-panel" aria-label="Tapboard 터치 로그 연결">
 <div class="touch-header"><div><div class="eyebrow">PHYSICAL TOUCH / AUTO LOGGING</div><h2>실제 접촉에서 레스팅을 측정합니다.</h2></div><div class="export-buttons"><a id="directPage" class="button secondary" href="http://127.0.0.1:47831/" target="_blank" rel="noopener">기존 앱 직접 연결 ↗</a><button id="connectTouch" class="button secondary">↔ 터치 로그 연결</button></div></div>
 <div class="launcher-controls" aria-label="Windows 키보드 실행"><button id="launchConvboard" class="button secondary" type="button">ConvBoard 실행 / 전환</button><button id="launchTapboard" class="button secondary" type="button">TapBoard 실행 / 전환</button><button id="openLauncher" class="text-button" type="button">앱 제어 페이지 열기 ↗</button><span id="launcherStatus" role="status"></span></div>
-<p id="launcherHint" class="muted-text">처음 한 번 Windows 앱 ZIP의 Enable-HTML-Launcher.cmd를 실행하세요. 실행 버튼을 누르면 새 앱 제어 페이지가 열립니다.</p>
+<p id="launcherHint" class="muted-text">처음 한 번 tapboard-test.html 옆의 Enable-HTML-Launcher.cmd를 실행하세요. Windows 앱 ZIP을 받았다면 압축을 모두 푼 폴더에서 실행하세요.</p>
 <div class="touch-options"><label id="touchSwitch" class="check-label"><input id="touchEnabled" type="checkbox"> 터치 기반 자동 측정 사용</label><label id="thresholdSetup" for="touchThreshold">레스팅 기준 (ms) <input id="touchThreshold" required type="number" min="50" max="10000" step="10" value="300"></label><span id="touchStatus" role="status">연결 안 됨</span><strong id="physicalRest">— s</strong></div>
 <p id="touchInfo" class="muted-text">같은 PC의 Chrome / Edge에서 <b>문서 → TapBoard-Experiments → 최신 touch-*.jsonl</b>을 선택하세요. 기준 시간을 넘긴 접촉의 초과 구간을 자동 합산합니다. 여러 손가락의 겹친 시간은 한 번만 세며, Shift 등 보조 키와 반복 키의 홀드는 제외합니다.</p>
 </section>
@@ -1300,7 +1300,9 @@ function drawStudyMap(canvas,plots,kind,title) {
       this.locked=options.locked || (()=>false);
       this.onChange=options.onChange || (()=>{});
       this.onReady=options.onReady || (async()=>{});
-      this.openUri=options.openUri || (uri=>root.open(uri,'_blank','noopener'));
+      // Windows handles this protocol. Opening a new tab leaves about:blank
+      // behind, especially when the launcher has not been installed yet.
+      this.openUri=options.openUri || (uri=>root.location.assign(uri));
       this.now=options.now || (()=>Date.now());
       this.state={keyboard:null,ready:false,switching:false,error:null};
       this.initialized=!this.enabled;
@@ -1365,7 +1367,7 @@ function drawStudyMap(canvas,plots,kind,title) {
       this.openUri('tapboard-study://open/');this.externalRequested=true;this.onChange();
     }
     message() {
-      if(!this.enabled) return this.externalRequested?'실행 요청을 보냈습니다. 새 앱 제어 페이지에서 연결 상태를 확인하세요.':'실행 버튼으로 앱 제어 페이지를 엽니다.';
+      if(!this.enabled) return this.externalRequested?'브라우저의 StudyLauncher 열기를 허용하세요. 반응이 없으면 tapboard-test.html 옆의 Enable-HTML-Launcher.cmd를 한 번 실행한 뒤 다시 누르세요.':'처음 사용한다면 Enable-HTML-Launcher.cmd를 한 번 실행하세요.';
       if(!this.initialized) return '앱 제어 도구에 연결 중…';
       if(this.operation || this.state.switching) return '키보드 앱을 전환하고 있습니다…';
       if(this.synchronizing) return '새 키보드의 터치 연결을 확인하고 있습니다…';
@@ -1391,7 +1393,7 @@ function renderLauncherControls() {
   $('launcherStatus').classList.toggle('connected',nativeLauncher.enabled && nativeLauncher.synced && nativeLauncher.state.ready);
   $('launcherHint').textContent=nativeLauncher.enabled?
     '회차를 완료하거나 중단한 뒤 키보드를 전환하세요. 연결을 확인하면 실험 조건이 자동으로 맞춰집니다.':
-    '처음 한 번 Windows 앱 ZIP의 Enable-HTML-Launcher.cmd를 실행하세요. 실행 버튼은 새 앱 제어 페이지를 엽니다. 이 페이지의 기록은 여기 보관됩니다.';
+    'tapboard-test.html 옆의 Enable-HTML-Launcher.cmd를 한 번 실행하세요. Windows 앱 ZIP을 받았다면 압축을 모두 푼 폴더에서 실행하세요. 연결 후에는 버튼으로 보드를 열 수 있습니다. 이 페이지의 기록은 여기 보관됩니다.';
 }
 async function selectNativeKeyboard(keyboard) {
   if(active || pendingStart || finalizing) throw new Error('진행 중인 회차를 먼저 완료하거나 중단하세요.');
