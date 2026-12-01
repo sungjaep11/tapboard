@@ -6,6 +6,39 @@ const vm = require('node:vm');
 
 const dist = path.join(__dirname, '..', 'dist');
 
+function testStorage() {
+  const data=new Map();
+  const storage={data,failNext:false,open(){
+    const request={};
+    queueMicrotask(()=>{request.result=database;request.onsuccess();});
+    return request;
+  }};
+  const database={close(){},transaction(name,mode){
+    assert.equal(name,'trials');
+    const changes=[],tx={error:null,objectStore(){return {
+      getAll(){const request={};queueMicrotask(()=>{request.result=structuredClone([...data.values()]);request.onsuccess();});return request;},
+      put(record){changes.push(['put',structuredClone(record)]);},
+      delete(id){changes.push(['delete',id]);}
+    };}};
+    if(mode==='readwrite') queueMicrotask(()=>{
+      if(storage.failNext){storage.failNext=false;tx.error=new Error('Simulated storage failure');tx.onabort();return;}
+      for(const [op,value] of changes) {if(op==='put')data.set(value.id,value);else data.delete(value);}
+      tx.oncomplete();
+    });
+    return tx;
+  }};
+  return storage;
+}
+
+async function recordedPage() {
+  const storage=testStorage(),page=await app(0,false,{indexedDB:storage});
+  for(const participant of ['P01','P02','P03']) {
+    page.get('participant').value=participant;
+    await page.click('start');await page.click('begin');await page.click('finish');
+  }
+  return {page,storage};
+}
+
 async function app(restSeconds = 3, standalone = false, options = {}) {
   let now = 10000, sequence = 0;
   const epoch = 1800000000000, intervals = [], elements = new Map();
@@ -32,7 +65,7 @@ async function app(restSeconds = 3, standalone = false, options = {}) {
       },
       click() {if (!this.disabled) return this.onclick?.();},
       focus() {document.activeElement = this; this.dispatch('focus');},
-      showModal() {}, close() {}, remove() {}
+      showModal() {this.open=true;}, close() {this.open=false;}, remove() {}
     };
   }
   const html = fs.readFileSync(standalone ? path.join(dist, '..', '..', 'tapboard-test.html') : path.join(dist, 'index.html'), 'utf8');
@@ -312,7 +345,7 @@ test('helper-origin initial launch synchronizes the native source and switching 
   const saved=page.read('JSON.stringify(records[0])');
   assert.equal(page.read('records[0].status'),'aborted');
 
-  page.get('studyCondition').value='B';
+  page.get('condition').value='ConvBoard · 필름';page.get('condition').onchange();
   const popup={closed:false,close(){this.closed=true;}};
   page.context.popup=popup;page.read('conv.win=popup');
   service.hold();
@@ -333,7 +366,7 @@ test('helper-origin initial launch synchronizes the native source and switching 
 test('wrong native touch source blocks logging and keeps popup and condition until a successful retry',async()=>{
   const service=launcherService('tapboard');
   const page=await app(0,false,{location:{origin:'http://127.0.0.1:47832'},fetch:service.fetch});
-  page.get('studyCondition').value='D';
+  page.get('condition').value='Tapboard+ · Overlay';page.get('condition').onchange();
   const popup={closed:false,close(){this.closed=true;}};
   page.context.popup=popup;page.read('conv.win=popup');
   service.mismatch('tapboard');
@@ -371,4 +404,93 @@ test('helper with no native app retains single no-touch logging and browser Conv
   assert.equal(page.read('launcherBlocksStart()'),false);
   assert.equal(page.get('start').disabled,false);
   assert.equal(page.get('openConv').disabled,false);
+});
+
+test('record filters, selection export, cancellation and durable individual deletion',async()=>{
+  const {page,storage}=await recordedPage();
+  assert.equal(storage.data.size,3);
+  page.get('recordSearch').value='p02';page.get('recordSearch').oninput();
+  assert.equal(page.get('records').children.length,1);
+  page.get('selectRecords').checked=true;page.get('selectRecords').onchange();
+  page.read('download=(name,content)=>{globalThis.exported=JSON.parse(content);}');
+  await page.click('exportSelected');
+  assert.equal(page.context.exported.trials.length,1);
+  assert.equal(page.context.exported.trials[0].participant,'P02');
+  await page.click('deleteSelected');
+  assert.equal(page.get('deleteRecordsDialog').open,true);
+  await page.click('cancelDeleteRecords');
+  assert.equal(storage.data.size,3);
+  await page.get('records').children[0].deleteButton.onclick();
+  await page.click('confirmDeleteRecords');
+  assert.equal(page.get('deleteRecordsDialog').open,false);
+  assert.equal(storage.data.size,2);
+  assert.equal(page.get('noRecordMatches').hidden,false);
+  const reloaded=await app(0,false,{indexedDB:storage});
+  assert.equal(reloaded.read('records.map(r=>r.participant).join(",")'),'P01,P03');
+  await reloaded.click('start');
+  assert.equal(reloaded.read('active.trial'),4,'deleting a middle record must not reuse an existing trial number');
+});
+
+test('select all affects only visible results, filter changes clear selection, and delete all includes hidden records',async()=>{
+  const {page,storage}=await recordedPage();
+  page.get('recordSearch').value='P01';page.get('recordSearch').oninput();
+  page.get('selectRecords').checked=true;page.get('selectRecords').onchange();
+  assert.equal(page.read('selectedRecords.size'),1);
+  page.get('recordStatus').value='aborted';page.get('recordStatus').onchange();
+  assert.equal(page.read('selectedRecords.size'),0);
+  assert.equal(page.get('selectRecords').disabled,true);
+  assert.equal(page.get('deleteSelected').disabled,true);
+  await page.click('deleteAll');
+  assert.equal(page.read('pendingDeleteIds.length'),3);
+  assert.match(page.get('deleteRecordsMessage').textContent,/전체 기록/);
+  await page.click('confirmDeleteRecords');
+  assert.equal(storage.data.size,0);assert.equal(page.read('records.length'),0);
+  assert.equal(page.get('empty').hidden,false);
+  assert.equal(page.get('deleteAll').disabled,true);
+});
+
+test('failed delete keeps records and selection and can be retried atomically',async()=>{
+  const {page,storage}=await recordedPage();
+  page.get('selectRecords').checked=true;page.get('selectRecords').onchange();
+  await page.click('deleteSelected');storage.failNext=true;
+  await page.click('confirmDeleteRecords');
+  assert.equal(storage.data.size,3);assert.equal(page.read('records.length'),3);
+  assert.equal(page.read('selectedRecords.size'),3);
+  assert.equal(page.get('deleteRecordsDialog').open,true);
+  assert.equal(page.get('deleteRecordsError').hidden,false);
+  assert.equal(page.read('deletingRecords'),false);
+  await page.click('confirmDeleteRecords');
+  assert.equal(storage.data.size,0);
+});
+
+test('delete waits for queued writes and prevents logging or duplicate deletion until commit',async()=>{
+  const {page,storage}=await recordedPage();
+  let release;
+  page.context.queuedWrite=new Promise(resolve=>{release=resolve;});
+  page.read('saveQueue=queuedWrite');
+  await page.get('deleteAll').onclick();
+  const deleting=page.get('confirmDeleteRecords').onclick();
+  assert.equal(page.read('deletingRecords'),true);
+  assert.equal(storage.data.size,3);
+  assert.equal(page.get('start').disabled,true);
+  assert.equal(page.get('cancelDeleteRecords').disabled,true);
+  await page.get('start').onclick();assert.equal(page.read('active'),null);
+  await page.get('confirmDeleteRecords').onclick();
+  release();await deleting;
+  assert.equal(storage.data.size,0);
+  assert.equal(page.get('start').disabled,false);
+});
+
+test('record deletion is blocked throughout a running trial and final storage synchronization',async()=>{
+  const {page,storage}=await recordedPage();
+  await page.click('start');
+  assert.equal(page.get('deleteAll').disabled,true);
+  assert.equal(page.get('records').children[0].deleteButton.disabled,true);
+  page.read('requestRecordDeletion(records.map(r=>r.id))');
+  assert.equal(page.read('pendingDeleteIds.length'),0);
+  await page.click('abort');
+  assert.equal(storage.data.size,4);
+  page.read('finalizing=true;setPhase(phase);requestRecordDeletion(records.map(r=>r.id))');
+  assert.equal(page.read('pendingDeleteIds.length'),0);
+  assert.equal(page.get('deleteAll').disabled,true);
 });

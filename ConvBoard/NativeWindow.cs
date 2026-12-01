@@ -69,6 +69,8 @@ namespace TapBoard
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int MessageBox(IntPtr hwnd, string text, string title, uint flags);
         [DllImport("user32.dll")] internal static extern short GetKeyState(int key);
         [DllImport("user32.dll")] internal static extern bool InvalidateRect(IntPtr hwnd, IntPtr rect, bool erase);
+        [DllImport("user32.dll")] internal static extern bool InvalidateRect(IntPtr hwnd, ref Rect rect, bool erase);
+        [DllImport("user32.dll", SetLastError = true)] internal static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
         [DllImport("user32.dll")] internal static extern IntPtr BeginPaint(IntPtr hwnd, out PaintInfo info);
         [DllImport("user32.dll")] internal static extern bool EndPaint(IntPtr hwnd, ref PaintInfo info);
         [DllImport("user32.dll")] internal static extern int FillRect(IntPtr dc, ref Rect rect, IntPtr brush);
@@ -80,12 +82,15 @@ namespace TapBoard
         [DllImport("gdi32.dll")] internal static extern int SetBkMode(IntPtr dc,int mode);
         [DllImport("gdi32.dll")] internal static extern IntPtr SelectObject(IntPtr dc,IntPtr obj);
         [DllImport("gdi32.dll")] internal static extern bool DeleteObject(IntPtr obj);
+        [DllImport("gdi32.dll", SetLastError = true)] internal static extern IntPtr CreateCompatibleDC(IntPtr dc);
+        [DllImport("gdi32.dll", SetLastError = true)] internal static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
+        [DllImport("gdi32.dll", SetLastError = true)] internal static extern bool BitBlt(IntPtr target, int x, int y, int width, int height, IntPtr source, int sourceX, int sourceY, uint operation);
         [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] internal static extern IntPtr CreateFont(int height,int width,int angle,int orientation,int weight,uint italic,uint underline,uint strike,uint charset,uint precision,uint clip,uint quality,uint family,string face);
         [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr dc,IntPtr clip,MonitorProc callback,IntPtr data);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(IntPtr monitor,ref MonitorInfo info);
         [DllImport("gdi32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr CreateDC(string driver,string device,string output,IntPtr init);
         [DllImport("gdi32.dll")] private static extern int GetDeviceCaps(IntPtr dc,int index);
-        [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] internal static extern bool DeleteDC(IntPtr dc);
 
         internal static MonitorInfo SelectDisplay(string configured)
         {

@@ -1,12 +1,44 @@
 const P=TapParagraph, conv=new ConvBoardWindow();
 let studyTouchState=null, studyRun=null, paragraphPracticeIndex=0;
 // The browser-only keyboard uses this panel's reported visible width. Native apps send their own calibration.
-const browserDisplayWidthMm=302, startCountdownMs=5000;
+const browserDisplayWidthMm=302;
 const integrated=()=>$('protocol').value==='paragraph';
 const isConv=()=>P.conditions[$('studyCondition').value].keyboard==='ConvBoard';
 const browserConv=()=>isConv() && $('convSource').value==='browser';
 const browserTrial=trial=>trial?.paragraph?.touchSource==='browser-pointer';
 const studyLink=trial=>browserTrial(trial)?conv:touchLink;
+const legacyConditions={A:'ConvBoard',B:'ConvBoard · 필름',C:'Tapboard+',D:'Tapboard+ · Overlay'};
+function detectedKeyboard() {
+  // The browser keyboard is an explicit source choice, separate from a native journal.
+  if(integrated() && $('convSource').value==='browser') {
+    if(conv.win && !conv.win.closed) return 'convboard';
+    if(isConv()) return null;
+  }
+  if(!touchLink.status().ok) return null;
+  const name=touchLink.journal.meta?.keyboard;
+  // Older journals without a keyboard marker were produced by TapBoard+.
+  return name==null || name==='TapBoard+'?'tapboard':name==='ConvBoard'?'convboard':null;
+}
+function applyKeyboardCondition(keyboard) {
+  const previous=$('studyCondition').value;
+  const current=integrated()?previous:
+    Object.keys(legacyConditions).find(code=>legacyConditions[code]===$('condition').value) || previous;
+  const code=TapLauncher.condition(keyboard,current);
+  const changed=previous!==code || $('condition').value!==legacyConditions[code];
+  $('studyCondition').value=code;
+  $('condition').value=legacyConditions[code];
+  if(previous!==code) {$('mapCondition').value=code;studyRun=null;}
+  return changed;
+}
+function syncKeyboardCondition() {
+  if(active || pendingStart || finalizing || deletingRecords || launcherSwitching()) return false;
+  const keyboard=detectedKeyboard();
+  const hint=$('conditionSync');
+  if(hint) hint.textContent=keyboard?
+    '연결된 '+TapLauncher.names[keyboard]+'에 맞춰 자동 설정됩니다. 필름 사용 여부는 직접 선택하세요.':
+    '키보드가 연결되면 실험 조건이 자동으로 맞춰집니다. 필름 사용 여부는 직접 선택하세요.';
+  return keyboard?applyKeyboardCondition(keyboard):false;
+}
 function nativeStudyStatus() {
   const state=touchLink.status();
   if(!state.ok || !integrated()) return state;
@@ -21,7 +53,7 @@ function setupProtocol() {
   $('typing').readOnly=false;
   $('paragraphSettings').hidden=!on;
   for(const el of ['legacyPrompt','legacyCondition','baselineSetup']) $(el).hidden=on;
-  $('convSetup').hidden=!isConv();$('convBrowserSetup').hidden=!browserConv();
+  $('convSetup').hidden=false;$('convBrowserSetup').hidden=!browserConv();
   $('nextPrompt').hidden=on && (!!active || !!pendingStart);
   $('connectTouch').hidden=directStudy || on && browserConv();
   $('directPage').hidden=directStudy || on && browserConv();
@@ -36,7 +68,7 @@ function setupProtocol() {
     if(phase!=='done') showPractice();
     conv.typing=browserConv();
     previewParagraph();
-    setCue('바로 타이핑하세요','Enter로 다음 연습 문장으로 넘어갑니다. 로깅 시작 후 피험자가 시작 버튼을 누르면 5초 준비 후 첫 문단부터 기록합니다.');
+    setCue('바로 타이핑하세요','Enter로 다음 연습 문장으로 넘어갑니다. 로깅 시작 후 피험자가 시작 버튼을 누르면 바로 첫 문단부터 기록합니다.');
   } else if(!active && !pendingStart && !finalizing) {showPractice();renderPrompt();}
 }
 function nativeHelp() {
@@ -58,7 +90,7 @@ function previewParagraph() {
   if(active || pendingStart || finalizing || !integrated()) return;
   const count=$('paragraphCount').valueAsNumber;
   $('paragraphPlan').textContent=Number.isSafeInteger(count) && count>=1 && count<=100 ?
-    count+'문단 · 총 '+count*3+'문장 · 매 문단 시작 버튼 후 5초 준비 · 문장 사이 3초 휴식':'문단 수를 1~100 사이의 정수로 입력하세요.';
+    count+'문단 · 총 '+count*3+'문장 · 매 문단 시작 버튼으로 즉시 시작 · 문장 사이 3초 휴식':'문단 수를 1~100 사이의 정수로 입력하세요.';
   renderPrompt();
 }
 function calibration() {return {widthMm:browserConv()?browserDisplayWidthMm:touchLink.journal.meta?.widthMm,pitchMm:$('pitchMm').valueAsNumber};}
@@ -87,60 +119,47 @@ function prepareParagraph(run) {
   }
   return {...c,runId:run.id,number:run.index+1,count:run.total,
     touchSource:browserConv()?'browser-pointer':'windows-touch',condition:code,geometry:g,home:[],phases:[],sentences:sentences.map((prompt,index)=>({
-    index,prompt,text:'',cueMs:null,submittedMs:null})),index:0,restMs:P.restMs,startCountdownMs,homeTask:'none',
+    index,prompt,text:'',cueMs:null,submittedMs:null})),index:0,restMs:P.restMs,startCountdownMs:0,homeTask:'none',
     restPolicy:'timed',displayWidthPx:g.widthPx,minDurationMs:P.minDurationMs,
     minPathMm:P.minPathMm,distanceDefinition:'sum of consecutive touch sample distances'};
 }
 function prepareStart(paragraph,prompt) {
-  pendingStart={paragraph,prompt,deadline:null,participantStartPerf:null,
+  pendingStart={paragraph,prompt,
     sourceSessionId:studyLink({paragraph}).journal.meta.sessionId};
   composing=false;$('typing').value='';
   conv.locked=browserTrial(pendingStart);conv.typing=false;conv.caps=false;
   setPhase('waiting');
   $('paragraphSettings').hidden=true;
-  $('trialLabel').textContent=`TRIAL ${String(records.length+1).padStart(2,'0')}`;
+  $('trialLabel').textContent=`TRIAL ${String(nextTrialNumber()).padStart(2,'0')}`;
   $('elapsed').textContent='00:00.0';
   for(const name of ['wpm','accuracy','latency']) $(name).textContent='—';
   for(const name of ['restMetric','idleMetric']) $(name).textContent='0.0';
   $('physicalRest').textContent='— s';
-  setCue('준비되면 시작 버튼을 눌러 주세요','피험자가 시작을 누르면 5초 준비 후 문장이 나타나고 기록을 시작합니다.','▶');
+  setCue('준비되면 시작 버튼을 눌러 주세요','피험자가 시작을 누르면 바로 문장이 나타나고 기록을 시작합니다.','▶');
   $('countdown').textContent='';
   renderPrompt();renderRecords();$('begin').focus();
-}
-function startCountdown() {
-  if(!pendingStart || phase!=='waiting') return;
-  pendingStart.participantStartPerf=performance.now();
-  pendingStart.deadline=pendingStart.participantStartPerf+startCountdownMs;
-  setPhase('countdown');
-  setCue('5초 뒤 시작합니다','손을 키보드에서 떼고 기다려 주세요. 타이머가 끝나면 문장이 나타나고 기록을 시작합니다.','Ⅱ',true);
-  $('countdown').textContent='5';
-  renderElapsed(0);
 }
 function cancelStart(message='') {
   pendingStart=null;studyRun=null;conv.locked=false;conv.typing=false;
   composing=false;$('typing').value='';$('countdown').textContent='';
   setPhase('ready');setupProtocol();renderRecords();
   if(message) startProblem(message);
-  else setCue('시작을 취소했습니다','준비 시간은 기록되지 않았습니다. 바로 연습하거나 로깅을 다시 시작할 수 있습니다.');
+  else setCue('시작을 취소했습니다','시작 대기 시간은 기록되지 않았습니다. 바로 연습하거나 로깅을 다시 시작할 수 있습니다.');
 }
-function advanceStartCountdown() {
-  if(!pendingStart) return;
+function startPreparedParagraph() {
+  if(!pendingStart || phase!=='waiting') return;
+  const participantStartPerf=performance.now();
   if(document.hidden) {cancelStart('실험 화면이 숨겨져 시작을 취소했습니다. 화면을 열고 다시 시작하세요.');return;}
-  if(phase!=='countdown' || pendingStart.deadline===null) return;
-  const left=Math.max(0,pendingStart.deadline-performance.now());
-  renderElapsed(Math.max(0,performance.now()-pendingStart.participantStartPerf));
-  $('countdown').textContent=String(Math.ceil(left/1000));
-  if(left>0) return;
   const prepared=pendingStart;
   try {
-    // Recheck the keyboard after preparation; never record against a changed source.
+    // Recheck the keyboard at the participant's click; never record against a changed source.
     const paragraph=prepareParagraph(studyRun), journal=studyLink(prepared).journal;
     if(journal.meta.sessionId!==prepared.sourceSessionId || journal.integrityFault || journal.error || journal.ended)
-      throw new Error('준비 중 키보드 연결이 바뀌거나 끊겼습니다. 연결을 확인하고 다시 시작하세요.');
+      throw new Error('시작 대기 중 키보드 연결이 바뀌거나 끊겼습니다. 연결을 확인하고 다시 시작하세요.');
     prepared.paragraph=paragraph;
   } catch(error) {cancelStart(error.message);return;}
   pendingStart=null;
-  beginRecording(prepared.paragraph,prepared.prompt,prepared.participantStartPerf);
+  beginRecording(prepared.paragraph,prepared.prompt,participantStartPerf);
 }
 function paragraphProgress(p) {return '문단 '+p.number+' / '+p.count+' · 문장 '+(p.index+1)+' / '+p.sentences.length;}
 function studyPhase(name,description) {
@@ -262,12 +281,17 @@ function convKey(label,shift,caps,type,contactId) {
   renderPrompt();
 }
 function initStudyUI() {
-  const updateSetup=()=>{if(!launcherSwitching())setupProtocol();};
+  const updateSetup=()=>{if(!launcherSwitching()){syncKeyboardCondition();setupProtocol();}};
   $('protocol').onchange=updateSetup;
   $('paragraphCount').oninput=previewParagraph;
   $('paragraphCount').onchange=previewParagraph;
-  $('convSource').onchange=updateSetup;
-  $('studyCondition').onchange=()=>{if(launcherSwitching())return;$('mapCondition').value=$('studyCondition').value;setupProtocol();renderMaps();};
+  $('convSource').onchange=()=>{
+    if(launcherSwitching()) return;
+    if($('convSource').value==='browser') applyKeyboardCondition('convboard');
+    updateSetup();
+  };
+  $('studyCondition').onchange=()=>{if(launcherSwitching())return;syncKeyboardCondition();$('mapCondition').value=$('studyCondition').value;setupProtocol();renderMaps();};
+  $('condition').onchange=()=>{if(launcherSwitching())return;syncKeyboardCondition();setupProtocol();renderMaps();};
   $('openConv').onclick=()=>{
     if(active || pendingStart || finalizing || launcherSwitching()) return;
     try {const s=calibration();P.geometry(1000,s.widthMm,s.pitchMm,false);conv.open(s,convKey,studyFault);conv.typing=!active && !pendingStart && !finalizing;}

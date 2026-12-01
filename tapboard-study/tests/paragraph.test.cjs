@@ -42,16 +42,16 @@ test('sentence timings exclude the rest and first character includes corrected m
 
 // Run the public standalone scripts with deterministic DOM, sensor and time inputs.
 // This exercises the same buttons, start/submit functions, exports and map drawing as the offline file.
-function lab(code,source='browser',journalKeyboard=null,autostart=true,direct=false) {
+function lab(code,source=['A','B'].includes(code)?'browser':'native',journalKeyboard=null,autostart=true,direct=false) {
   const html=fs.readFileSync(path.join(__dirname,'../../tapboard-test.html'),'utf8');
   const elements=new Map(), timers=[];
   class Element {
-    constructor(){this.checked=false;this.value='';this.classList={toggle(){}};this.events={};this.style={};this.width=1050;this.height=385;this.selectionStart=0;this.selectionEnd=0;this.hidden=false;}
+    constructor(){this.checked=false;this.value='';this.children=[];this.classList={toggle(){}};this.events={};this.style={};this.width=1050;this.height=385;this.selectionStart=0;this.selectionEnd=0;this.hidden=false;}
     get value(){return this._value || '';}
     set value(value){this._value=String(value);this.selectionStart=this.selectionEnd=this._value.length;}
     get valueAsNumber(){return this.value===''?NaN:Number(this.value);}
-    focus(){} append(...nodes){this.textContent=(this.textContent||'')+nodes.map(n=>n.textContent||'').join('');}
-    replaceChildren(...nodes){this.textContent='';this.append(...nodes);} remove(){} reportValidity(){return true;}
+    focus(){} append(...nodes){this.children.push(...nodes);this.textContent=(this.textContent||'')+nodes.map(n=>n.textContent||'').join('');}
+    replaceChildren(...nodes){this.children=[];this.textContent='';this.append(...nodes);} remove(){} reportValidity(){return true;}
     addEventListener(name,fn){(this.events[name]??=[]).push(fn);}
     getContext(){return {fillRect(){},strokeRect(){},beginPath(){},arc(){},fill(){},stroke(){},moveTo(){},lineTo(){},fillText(){}};}
     setRangeText(str,start,end){this.value=this.value.slice(0,start)+str+this.value.slice(end);this.selectionStart=this.selectionEnd=start+str.length;}
@@ -118,6 +118,63 @@ test('single sentence logging starts with a visible prompt without a native keyb
   assert.equal(run('phase'),'typing');
   assert.equal(elements.get('prompt').textContent,'my watch fell in the water');
   assert.equal(run('active.config.touchEnabled'),false);
+});
+for(const direct of [false,true]) test((direct?'direct app':'file journal')+' connection selects the detected keyboard and preserves film choice',()=>{
+  const {run,elements}=lab('D','native','ConvBoard',false,direct);
+  run('renderTouchStatus()');
+  assert.equal(elements.get('studyCondition').value,'B');
+  assert.equal(elements.get('condition').value,'ConvBoard · 필름');
+  assert.equal(elements.get('mapCondition').value,'B');
+  assert.equal(elements.get('convSetup').hidden,false);
+  run("j.meta.keyboard='TapBoard+';renderTouchStatus()");
+  assert.equal(elements.get('studyCondition').value,'D');
+  assert.equal(elements.get('condition').value,'Tapboard+ · Overlay');
+  assert.equal(elements.get('convSetup').hidden,false);
+  assert.match(elements.get('conditionSync').textContent,/TapBoard/);
+});
+test('condition changes retain the detected native keyboard while allowing film changes',()=>{
+  const {run,elements}=lab('C','native','ConvBoard',false);
+  run('renderTouchStatus()');
+  assert.equal(elements.get('studyCondition').value,'A');
+  run("$('studyCondition').value='D';$('studyCondition').onchange()");
+  assert.equal(elements.get('studyCondition').value,'B');
+  run("$('studyCondition').value='C';$('studyCondition').onchange()");
+  assert.equal(elements.get('studyCondition').value,'A');
+  run("$('protocol').value='single';$('protocol').onchange();$('condition').value='Tapboard+ · Overlay';$('condition').onchange()");
+  assert.equal(elements.get('condition').value,'ConvBoard · 필름');
+  assert.equal(elements.get('studyCondition').value,'B');
+  run("$('touchEnabled').checked=false;$('restSeconds').value='0';$('start').onclick();$('begin').onclick()");
+  assert.equal(run('active.condition'),'ConvBoard · 필름');
+});
+test('automatic keyboard selection ignores stale journals and never changes an in-progress trial',()=>{
+  const {run,elements}=lab('D','native','ConvBoard',false);
+  run('touchLink.handle=null;renderTouchStatus()');
+  assert.equal(elements.get('studyCondition').value,'D');
+  run("touchLink.handle={};renderTouchStatus();$('start').onclick();j.meta.keyboard='TapBoard+';renderTouchStatus()");
+  assert.equal(elements.get('studyCondition').value,'B');
+  assert.equal(run('pendingStart.paragraph.condition'),'B');
+  run("j.meta.keyboard='ConvBoard';$('begin').onclick();ready();j.meta.keyboard='TapBoard+';renderTouchStatus()");
+  assert.equal(elements.get('studyCondition').value,'B');
+  assert.equal(run('active.condition'),'B');
+  assert.equal(run('active.paragraph.keyboard'),'ConvBoard');
+});
+test('an explicit browser ConvBoard source is not replaced by the native journal',()=>{
+  const {run,elements}=lab('B','browser','TapBoard+',false);
+  run('renderTouchStatus()');
+  assert.equal(elements.get('studyCondition').value,'B');
+  run("$('studyCondition').value='D';$('studyCondition').onchange()");
+  assert.equal(elements.get('studyCondition').value,'B');
+  assert.equal(elements.get('convSource').value,'browser');
+});
+test('browser ConvBoard remains accessible while native TapBoard is connected',()=>{
+  const {run,elements}=lab('D','native','TapBoard+',false);
+  run('renderTouchStatus()');
+  assert.equal(elements.get('convSetup').hidden,false);
+  run("conv.win=null;$('convSource').value='browser';$('convSource').onchange()");
+  assert.equal(elements.get('studyCondition').value,'B');
+  assert.equal(elements.get('convBrowserSetup').hidden,false);
+  run("$('convSource').value='native';$('convSource').onchange()");
+  assert.equal(elements.get('studyCondition').value,'D');
 });
 for(const [code,source] of [['A','browser'],['C','native']]) test(code+' waits indefinitely for participant Start before the full five-second preparation',()=>{
   const {run,elements}=lab(code,source,null,false);
@@ -635,11 +692,11 @@ for(const code of ['A','B']) test(code+' Windows ConvBoard uses native geometry,
   assert.equal(run('records[0].touch.source'),'windows-touch');
   assert.equal(run('records[0].status'),'completed');assert.equal(run('records[0].metrics.touch_quality'),'complete');
 });
-test('native A/B and C/D reject a journal from the other keyboard',()=>{
-  for(const [code,sensor] of [['A','TapBoard+'],['C','ConvBoard']]) {
+test('native A/B and C/D use the actual journal keyboard before starting a trial',()=>{
+  for(const [code,sensor,expected] of [['A','TapBoard+','C'],['C','ConvBoard','A']]) {
     const labState=lab(code,'native',sensor);
-    assert.equal(labState.run('active'),null);
-    assert.match(labState.elements.get('notice').textContent,/터치 로그/);
+    assert.equal(labState.run('active.condition'),expected);
+    assert.equal(labState.run('active.paragraph.keyboard'),sensor);
   }
 });
 

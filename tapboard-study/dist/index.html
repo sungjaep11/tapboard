@@ -25,12 +25,13 @@
 <label for="protocol">과제</label><select id="protocol"><option value="paragraph">문단 입력 · 탐색 지도</option><option value="single">단일 문장 로깅</option></select>
 <div id="paragraphSettings">
 <label for="studyCondition">실험 조건</label><select id="studyCondition"><option value="A">A · ConvBoard · 맨유리</option><option value="B">B · ConvBoard · 필름</option><option value="C" selected>C · TapBoard+ · 맨유리</option><option value="D">D · TapBoard+ · 필름</option></select>
+<p id="conditionSync" class="muted-text" role="status"></p>
 <label for="paragraphCount">진행할 문단 수</label><input id="paragraphCount" type="number" min="1" max="100" step="1" value="1" required>
 <p class="muted-text" id="paragraphPlan">1문단 · 총 3문장 · 시작 버튼 후 5초 준비 · 문장 사이 3초 휴식</p>
 <p class="muted-text">MacKenzie phrase set · 500문장을 순서대로 사용합니다. 한 문단은 3문장입니다.</p>
 <p id="displayCalibration" class="muted-text">키보드 연결 후 화면 보정값 자동 감지</p>
 <label for="pitchMm">키 간격 (mm)</label><input id="pitchMm" type="number" step="any" min="1" value="19.5">
-<div id="convSetup" hidden><label for="convSource">ConvBoard 실행 방식</label><select id="convSource"><option value="native">Windows 앱 · ConvBoard.exe</option><option value="browser">브라우저 키보드 창</option></select><p class="muted-text">Windows 앱을 아래 화면에서 실행하고 위쪽에서 실험 페이지를 여세요.</p><div id="convBrowserSetup" hidden><button type="button" id="openConv" class="button secondary">아래 화면 ConvBoard 열기</button><p class="muted-text">아래 화면에서 전체 화면 버튼을 누르세요. 이 조건에서는 Windows 키보드 앱을 닫습니다.</p></div></div>
+<div id="convSetup"><label for="convSource">키보드 입력 방식</label><select id="convSource"><option value="native">Windows 앱 · TapBoard / ConvBoard</option><option value="browser">브라우저 ConvBoard 창</option></select><p class="muted-text">Windows 앱을 아래 화면에서 실행하고 위쪽에서 실험 페이지를 여세요.</p><div id="convBrowserSetup" hidden><button type="button" id="openConv" class="button secondary">아래 화면 ConvBoard 열기</button><p class="muted-text">아래 화면에서 전체 화면 버튼을 누르세요. 이 조건에서는 Windows 키보드 앱을 닫습니다.</p></div></div>
 </div>
 <div id="legacyCondition" hidden><label for="condition">키보드 조건</label><select id="condition"><option>Tapboard+</option><option>Tapboard+ · Overlay</option><option>ConvBoard</option><option>ConvBoard · 필름</option><option>일반 터치 키보드</option><option>물리 키보드</option><option>기타</option></select></div>
 <div class="field-row"><div><label for="block">블록</label><input id="block" type="number" min="1" max="999" value="1"></div><div><label for="trialKind">측정 구분</label><select id="trialKind"><option value="measured">본 실험</option><option value="practice">연습</option></select></div></div>
@@ -63,7 +64,11 @@
 </section>
 <section class="panel results">
 <div class="results-head"><div class="section-title"><span class="step">03</span><h2>회차 기록</h2><span id="recordCount" class="count">0</span></div><div class="export-buttons"><button id="exportSummary" class="button small secondary">↓ 요약 CSV</button><button id="exportEvents" class="button small secondary">↓ 이벤트 CSV</button></div></div>
-<div class="table-scroll"><table><thead><tr><th>회차 / 참가자</th><th>조건</th><th>상태</th><th>WPM</th><th>정확도</th><th>첫 키</th><th>지시 레스팅</th><th>실측 레스팅</th><th>상세</th></tr></thead><tbody id="records"></tbody></table></div>
+<div class="record-filters"><label for="recordSearch">참가자 / 메모 검색<input id="recordSearch" type="search" placeholder="참가자 ID 또는 메모"></label><label for="recordCondition">조건<select id="recordCondition"><option value="">전체 조건</option><option value="A">A · ConvBoard · 맨유리</option><option value="B">B · ConvBoard · 필름</option><option value="C">C · TapBoard+ · 맨유리</option><option value="D">D · TapBoard+ · 필름</option><option value="single">단일 문장 로그</option></select></label><label for="recordStatus">상태<select id="recordStatus"><option value="">전체 상태</option><option value="completed">완료</option><option value="aborted">중단</option><option value="interrupted">복구 / 불완전</option></select></label></div>
+<div class="record-toolbar"><span id="recordSelection" class="muted-text" role="status"></span><div class="record-actions"><button id="exportSelected" class="button small secondary" disabled>선택 JSON 저장</button><button id="deleteSelected" class="button small danger" disabled>선택 삭제</button><button id="deleteAll" class="button small danger" disabled>전체 삭제</button></div></div>
+<p class="muted-text">현재 브라우저·주소에 저장된 기록입니다. 삭제 시 해당 회차의 입력·터치 이벤트도 함께 지워집니다. 다운로드한 파일과 다른 주소의 기록은 별도로 관리됩니다. 요약·이벤트 CSV는 전체 기록을 내보냅니다.</p>
+<div class="table-scroll"><table class="records-table"><thead><tr><th><input id="selectRecords" type="checkbox" aria-label="표시된 기록 모두 선택"></th><th>회차 / 참가자</th><th>기록 시각</th><th>조건</th><th>상태</th><th>WPM</th><th>정확도</th><th>첫 키</th><th>지시 레스팅</th><th>실측 레스팅</th><th>관리</th></tr></thead><tbody id="records"></tbody></table></div>
+<p id="noRecordMatches" class="empty" hidden>검색 조건에 맞는 기록이 없습니다.</p>
 <div id="empty" class="empty"><span>⌨</span><strong>첫 번째 기록을 기다리고 있어요.</strong><p>설정을 확인한 뒤 로깅을 시작하세요. 완료한 회차가 여기에 쌓입니다.</p></div>
 </section>
 <section class="panel results" id="mapPanel"><div class="results-head"><h2>탐색 지도</h2><div class="export-buttons"><select id="mapKind" aria-label="지도 측정 구분"><option value="measured">본 실험</option><option value="practice">연습</option></select><select id="mapCondition" aria-label="지도 조건"><option>A</option><option>B</option><option selected>C</option><option>D</option></select></div>
@@ -75,4 +80,5 @@
 <footer><span>tapboard+ <b>RESEARCH TOOLS</b></span><span>Observe the interaction. Keep the evidence.</span></footer>
 </main>
 <dialog id="detail"><div class="dialog-head"><h2>회차 상세</h2><button id="closeDetail" class="button small secondary">닫기</button></div><div id="detailBody"></div></dialog>
+<dialog id="deleteRecordsDialog" aria-labelledby="deleteRecordsTitle" aria-describedby="deleteRecordsMessage"><div class="dialog-head"><h2 id="deleteRecordsTitle">기록 삭제</h2></div><p id="deleteRecordsMessage"></p><p class="muted-text">삭제한 기록은 복구할 수 없습니다. 필요한 기록은 먼저 JSON으로 저장하세요.</p><p id="deleteRecordsError" role="alert" hidden></p><div class="record-actions"><button id="cancelDeleteRecords" class="button secondary" autofocus>취소</button><button id="confirmDeleteRecords" class="button danger">삭제</button></div></dialog>
 </body></html>

@@ -99,7 +99,7 @@ function launcherBlocksStart() {
 }
 function renderLauncherControls() {
   if(!nativeLauncher) return;
-  const locked=!!active || !!pendingStart || finalizing || loadingRecords || nativeLauncher.busy || nativeLauncher.checking;
+  const locked=!!active || !!pendingStart || finalizing || deletingRecords || loadingRecords || nativeLauncher.busy || nativeLauncher.checking;
   for(const name of ['launchConvboard','launchTapboard','openLauncher']) $(name).disabled=locked;
   $('openLauncher').hidden=nativeLauncher.enabled;
   $('launcherStatus').textContent=nativeLauncher.message();
@@ -109,7 +109,7 @@ function renderLauncherControls() {
     'tapboard-test.html 옆의 Enable-HTML-Launcher.cmd를 한 번 실행하세요. Windows 앱 ZIP을 받았다면 압축을 모두 푼 폴더에서 실행하세요. 연결 후에는 버튼으로 보드를 열 수 있습니다. 이 페이지의 기록은 여기 보관됩니다.';
 }
 async function selectNativeKeyboard(keyboard) {
-  if(active || pendingStart || finalizing) throw new Error('진행 중인 회차를 먼저 완료하거나 중단하세요.');
+  if(active || pendingStart || finalizing || deletingRecords) throw new Error('진행 중인 회차 또는 기록 관리를 먼저 마치세요.');
   if(touchLink.busy) await touchLink.busy;
   touchLink.journal=new T.Journal();touchLink.failure=null;touchLink.discontinuity=false;
   await touchLink.poll();
@@ -117,16 +117,16 @@ async function selectNativeKeyboard(keyboard) {
     throw new Error('새 키보드의 터치 연결을 확인하지 못했습니다. 앱 상태를 확인하거나 다시 전환하세요.');
   if(conv.win && !conv.win.closed) conv.win.close();
   conv.win=null;conv.typing=false;conv.locked=false;
-  const code=TapLauncher.condition(keyboard,$('studyCondition').value);
-  $('studyCondition').value=code;$('mapCondition').value=code;$('convSource').value='native';
-  $('condition').value=keyboard==='convboard'?(code==='B'?'ConvBoard · 필름':'ConvBoard'):(code==='D'?'Tapboard+ · Overlay':'Tapboard+');
+  $('convSource').value='native';
+  applyKeyboardCondition(keyboard);
+  $('mapCondition').value=$('studyCondition').value;
   $('touchEnabled').checked=true;
   studyRun=null;setupProtocol();renderTouchStatus();renderMaps();
 }
 function initLauncherUI() {
   if(nativeLauncher) return;
   nativeLauncher=new TapLauncher.Client({origin:globalThis.location?.origin,
-    locked:()=>!!active || !!pendingStart || finalizing || loadingRecords,
+    locked:()=>!!active || !!pendingStart || finalizing || deletingRecords || loadingRecords,
     onReady:selectNativeKeyboard,onChange:()=>{setPhase(phase);renderLauncherControls();}});
   $('launchConvboard').onclick=()=>nativeLauncher.switchTo('convboard');
   $('launchTapboard').onclick=()=>nativeLauncher.switchTo('tapboard');

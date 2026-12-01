@@ -41,6 +41,13 @@ namespace TapBoard
         private readonly KeyboardInputController input=new KeyboardInputController(Conventional);
         private readonly WindowsKeyboardOutput output=new WindowsKeyboardOutput();
         private readonly WindowProc callback;
+        private readonly NativeBackBuffer backBuffer=new NativeBackBuffer();
+        private readonly Dictionary<Key,KeyAppearance> appearances=new Dictionary<Key,KeyAppearance>();
+        private sealed class KeyAppearance
+        {
+            internal uint Fill,Text;
+            internal string Label;
+        }
         private readonly KeyboardSettings settings=KeyboardSettings.Current;
         private ClickFeedback sound;
         private TouchMouseFilter mouse;
@@ -88,6 +95,7 @@ namespace TapBoard
             if(pitch*KeyboardLayout.LayoutWidthUnits>screen.Width || pitch*KeyboardLayout.LayoutHeightUnits>screen.Height)
                 throw new InvalidOperationException("키보드가 화면보다 큽니다. KeyboardDisplay와 DisplayWidthMm을 확인하세요.");
             input.CreateKeys(pitch,screen.Width);
+            RefreshVisuals();
             var instance=GetModuleHandle(null);
             var arrow=LoadCursor(zero,new IntPtr(IDC_ARROW));
             Require(arrow!=zero,"기본 마우스 커서를 불러올 수 없습니다.");
@@ -121,6 +129,7 @@ namespace TapBoard
                 switch(message)
                 {
                     case 0x21: return new IntPtr(3); // MA_NOACTIVATE
+                    case 0x14: return new IntPtr(1); // WM_ERASEBKGND: the buffered frame includes the background.
                     case 0x0f: Paint(window);return zero;
                     case WindowsTouchInput.Message: Touch(w,l);return zero;
                     case 0x113: if(w.ToInt64()==1) input.Repeat();else Refresh();return zero;
@@ -151,6 +160,7 @@ namespace TapBoard
                     foreach(var s in samples)
                         if((s.flags&WindowsTouchInput.Down)!=0)
                             input.TrackKeyDown((int)s.id,(int)Math.Round(s.x/100.0)-screen.X,(int)Math.Round(s.y/100.0)-screen.Y);
+                bool redraw=false;
                 foreach(var s in samples)
                 {
                     int id=(int)s.id;
@@ -167,8 +177,9 @@ namespace TapBoard
                     }
                     else input.DistributeEvent(up?KeyAreaEvent.RELEASE:KeyAreaEvent.MOVE,id,pt.X,pt.Y);
                     if((s.flags&WindowsTouchInput.Primary)!=0 && (down||up)) mouse?.SetPrimaryTouch(down);
-                    if(down||up) InvalidateRect(hwnd,zero,false);
+                    if(down||up) redraw=true;
                 }
+                if(redraw) RefreshVisuals();
             }
             finally {WindowsTouchInput.CloseTouchInputHandle(packet);}
         }
@@ -180,10 +191,10 @@ namespace TapBoard
                 WarnOnce(ref filterWarning,mouse.InstallError.ToString(),"터치 마우스 필터를 시작할 수 없습니다.");
             WarnOnce(ref audioWarning,sound?.Failure,"입력 소리를 재생할 수 없습니다.");
             bool newCaps=(GetKeyState(0x14)&1)!=0, newShift=GetKeyState(0x10)<0;
-            if((!Conventional && input.keys.Exists(key=>key.IsActive())) || newCaps!=caps || newShift!=physicalShift || displayedKorean!=korean)
-            {
-                caps=newCaps;physicalShift=newShift;displayedKorean=korean;InvalidateRect(hwnd,zero,false);
-            }
+            caps=newCaps;physicalShift=newShift;displayedKorean=korean;
+            // Keep checking timeout/movement and label changes, but a stationary
+            // resting hand must not cause a full-screen repaint every 100 ms.
+            RefreshVisuals();
             if(Interlocked.CompareExchange(ref imePending,1,0)==0)
                 ThreadPool.QueueUserWorkItem(_=>{
                     try { bool mode;if(ImeStateReader.TryGetKoreanMode(out mode)) korean=mode; }
@@ -197,39 +208,75 @@ namespace TapBoard
             MessageBox(hwnd,message+"\n"+detail,KeyboardName,0x30);
         }
         private static uint Rgb(Color c) {return (uint)(c.R | c.G<<8 | c.B<<16);}
+        private Color KeyColor(Key key)
+        {
+            Color palette=key.GetName()=="{CAPSLOCK}"&&caps?KeyboardTheme.CapsLock:key.Definition.color;
+            if(!Conventional && input.IsLocked)
+            {
+                double level=settings.LockedBrightness;
+                return Color.FromArgb((int)(palette.R*level),(int)(palette.G*level),(int)(palette.B*level));
+            }
+            if(!key.IsActive()) return palette;
+            return !Conventional && key.IsExpired()?KeyboardTheme.Resting:KeyboardTheme.Active;
+        }
+        private void RefreshVisuals()
+        {
+            bool shifted=input.IsShiftKeyOn()||physicalShift;
+            uint text=Rgb(input.IsControlKeyOn()?KeyboardTheme.ShortcutLabel:KeyboardTheme.Label);
+            foreach(var key in input.keys)
+            {
+                uint fill=Rgb(KeyColor(key));
+                string label=key.GetLabel(shifted,displayedKorean,caps);
+                KeyAppearance previous;
+                if(appearances.TryGetValue(key,out previous) && previous.Fill==fill && previous.Text==text && previous.Label==label) continue;
+                appearances[key]=new KeyAppearance {Fill=fill,Text=text,Label=label};
+                if(hwnd==zero) continue;
+                var b=key.VisualBounds;
+                var rect=new Rect {left=b.Left,top=b.Top,right=b.Right,bottom=b.Bottom};
+                InvalidateRect(hwnd,ref rect,false);
+            }
+        }
         private void Paint(IntPtr window)
         {
             PaintInfo paint;
-            var dc=BeginPaint(window,out paint);
+            var target=BeginPaint(window,out paint);
             try
             {
-                FillRect(dc,ref paint.rect,GetStockObject(4));
-                var old=SelectObject(dc,font);
+                Rect bounds;
+                Require(GetClientRect(window,out bounds),"키보드 화면 크기 확인 실패");
+                if(bounds.right<=0 || bounds.bottom<=0) return;
+                backBuffer.EnsureSize(target,bounds.right,bounds.bottom);
+                DrawFrame(backBuffer.DC,bounds);
+                // Publish the completed frame in one copy, never the black clear
+                // or the intermediate sequence of individual key rectangles.
+                backBuffer.Present(target,paint.rect);
+            }
+            finally {EndPaint(window,ref paint);}
+        }
+        private void DrawFrame(IntPtr dc,Rect bounds)
+        {
+            FillRect(dc,ref bounds,GetStockObject(4));
+            var old=SelectObject(dc,font);
+            try
+            {
                 SetBkMode(dc,1);
-                SetTextColor(dc,Rgb(input.IsControlKeyOn()?KeyboardTheme.ShortcutLabel:KeyboardTheme.Label));
                 foreach(var key in input.keys)
                 {
                     var b=key.VisualBounds;b.Inflate(-pitch/15,-pitch/15);
                     var rect=new Rect{left=b.Left,top=b.Top,right=b.Right,bottom=b.Bottom};
-                    Color color=key.IsActive()?KeyboardTheme.Active:key.GetName()=="{CAPSLOCK}"&&caps?KeyboardTheme.CapsLock:key.Definition.color;
-                    if(!Conventional && input.IsLocked)
-                    {
-                        var palette=key.GetName()=="{CAPSLOCK}"&&caps?KeyboardTheme.CapsLock:key.Definition.color;
-                        double level=settings.LockedBrightness;
-                        color=Color.FromArgb((int)(palette.R*level),(int)(palette.G*level),(int)(palette.B*level));
-                    }
-                    else if(!Conventional && key.IsActive() && key.IsExpired()) color=KeyboardTheme.Resting;
-                    SetDCBrushColor(dc,Rgb(color));
+                    var appearance=appearances[key];
+                    SetDCBrushColor(dc,appearance.Fill);
+                    SetTextColor(dc,appearance.Text);
                     FillRect(dc,ref rect,GetStockObject(18));FrameRect(dc,ref rect,GetStockObject(0));
-                    DrawText(dc,key.GetLabel(input.IsShiftKeyOn()||physicalShift,displayedKorean,caps),-1,ref rect,0x825);
+                    DrawText(dc,appearance.Label,-1,ref rect,0x825);
                 }
-                if(old!=zero) SelectObject(dc,old);
             }
-            finally {EndPaint(window,ref paint);}
+            finally {if(old!=zero && old!=new IntPtr(-1)) SelectObject(dc,old);}
         }
         public void Dispose()
         {
             if(hwnd!=zero) DestroyWindow(hwnd);
+            backBuffer.Dispose();
             input.CancelContacts();output.Dispose();mouse?.Dispose();sound?.Dispose();
             input.Diagnostics.SaveTouchTrace(true);
             if(font!=zero) DeleteObject(font);
