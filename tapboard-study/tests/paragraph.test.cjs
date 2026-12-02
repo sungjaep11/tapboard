@@ -6,6 +6,237 @@ const FIRST_PHRASE='my watch fell in the water';
 const SECOND_PHRASE='prevailing wind from the east';
 const THIRD_PHRASE='never too rich and never too thin';
 
+function homingLab(code='C',source='native',count=2,characters='fj') {
+  const page=lab(code,source,null,false,false,seededRandom(42));
+  page.run(`$('protocol').value='homing';$('homingCount').value=${count};$('homingCharacters').value=${JSON.stringify(characters)};$('protocol').onchange()`);
+  return page;
+}
+async function settleHoming(run) {
+  for(let i=0;i<30 && run('finalizing');i++) await run('saveQueue');
+  assert.equal(run('finalizing'),false,'final save must finish');
+}
+
+for(const [code,source] of [['A','native'],['D','native'],['B','browser']]) test(code+' homing hides the target until Start and ends on the first character',async()=>{
+  const {run,elements}=homingLab(code,source);
+  assert.equal(elements.get('typing').disabled,true);
+  assert.equal(elements.get('homingStage').hidden,false);
+  assert.equal(elements.get('typingMetrics').hidden,true);
+  assert.equal(elements.get('homingTarget').textContent,'·');
+  run("$('start').onclick();tick('heartbeat',1000);tick('heartbeat',2000)");
+  assert.equal(run('active'),null);
+  assert.equal(run('snapshotRecords().length'),0);
+  assert.equal(elements.get('homingTarget').textContent,'·');
+  assert.equal(run('conv.typing'),false);
+  run("$('begin').onclick();ready()");
+  assert.equal(run('active.protocol'),'homing');
+  assert.equal(run('active.homing.condition'),code);
+  assert.equal(run('active.homing.startCountdownMs'),0);
+  assert.equal(run('active.participantStartMs'),0);
+  assert.equal(run('active.cueMs'),0);
+  assert.equal(elements.get('homingTarget').textContent,run('active.prompt'));
+  assert.equal(elements.get('countdown').textContent,'');
+  run("tick('heartbeat',400);typeChar(active.prompt)");
+  await settleHoming(run);
+  assert.equal(run('records.length'),1);
+  assert.equal(run('records[0].status'),'completed');
+  assert.equal(run('records[0].metrics.homing_response_ms'),400);
+  assert.equal(run('records[0].metrics.accuracy_pct'),100);
+  assert.equal(run('records[0].metrics.wpm'),null);
+  assert.equal(run('records[0].metrics.touch_quality'),'complete');
+  assert.equal(run('phase'),'waiting');
+  assert.equal(run('pendingStart.homing.number'),2);
+  assert.equal(elements.get('trialLabel').textContent,'TRIAL 01');
+  assert.equal(elements.get('records').children.length,1);
+  assert.equal(run('groupedRecords()[0].status'),'running');
+  assert.equal(elements.get('homingTarget').textContent,'·');
+  assert.match(elements.get('homingFeedback').textContent,/정답.*400 ms/);
+  assert.equal(elements.get('homingRunAccuracy').textContent,'100.0');
+  run("tick('heartbeat',1000);$('begin').onclick();ready();tick('heartbeat',600);typeChar('x')");
+  await settleHoming(run);
+  assert.equal(run('records.length'),2);
+  assert.equal(run('records[0].trial'),1);
+  assert.equal(run('records[1].trial'),1);
+  assert.equal(elements.get('records').children.length,1);
+  assert.equal(Number(elements.get('recordCount').textContent),1);
+  assert.equal(run('groupedRecords()[0].status'),'completed');
+  assert.equal(run('groupedRecords()[0].metrics.homing_response_ms'),500);
+  assert.equal(run('groupedRecords()[0].metrics.accuracy_pct'),50);
+  assert.equal(run('nextTrialNumber()'),2);
+  assert.equal(run('active'),null);
+  assert.equal(run('pendingStart'),null);
+  assert.equal(run('records[1].homing.correct'),false);
+  assert.equal(run('records[1].metrics.homing_response_ms'),600);
+  assert.equal(elements.get('homingRunAccuracy').textContent,'50.0');
+  assert.equal(elements.get('homingRunMean').textContent,'400');
+  assert.match(elements.get('homingRunSummary').textContent,/전체 평균 500 ms/);
+});
+
+test('homing validates settings, deduplicates letters and balances random cycles',()=>{
+  const {run}=homingLab('C','native',52,'abcdefghijklmnopqrstuvwxyz');
+  const targets=Array.from(run('prepareHomingRun().targets'));
+  assert.equal(new Set(targets.slice(0,26)).size,26);
+  assert.equal(new Set(targets.slice(26)).size,26);
+  assert.notEqual(targets[25],targets[26]);
+  assert.notEqual(targets.slice(0,26).join(''),'abcdefghijklmnopqrstuvwxyz');
+  run("$('homingCharacters').value='f f j';$('homingCount').value=4");
+  assert.deepEqual(Array.from(run('prepareHomingRun().alphabet')),['f','j']);
+  for(const value of ['', 'FJ', '12', '한글']) {
+    run(`$('homingCharacters').value=${JSON.stringify(value)};$('start').onclick()`);
+    assert.equal(run('pendingStart'),null);
+  }
+  run("$('homingCharacters').value='f'");
+  for(const count of ['', '0', '1.5', '521']) {
+    run(`$('homingCount').value=${JSON.stringify(count)};$('start').onclick()`);
+    assert.equal(run('pendingStart'),null);
+  }
+});
+
+test('canceling homing waiting saves no empty response and source changes cannot start',async()=>{
+  const {run}=homingLab();
+  run("$('start').onclick();j.meta.sessionId='changed';$('begin').onclick()");
+  assert.equal(run('active'),null);assert.equal(run('pendingStart'),null);
+  run("$('start').onclick()");await run("$('abort').onclick()");
+  assert.equal(run('records.length'),0);assert.equal(run('homingRun'),null);
+  run("$('start').onclick();document.hidden=true;$('begin').onclick()");
+  assert.equal(run('active'),null);assert.equal(run('pendingStart'),null);
+});
+
+test('aborted homing responses stay unscored and faults prevent an answer or continuation',async()=>{
+  const {run,elements}=homingLab();
+  run("$('start').onclick();$('begin').onclick();tick('heartbeat',300);homingFault('lost source');typeChar('f')");
+  assert.equal(run('phase'),'fault');
+  assert.equal(run('active.homing.response'),null);
+  assert.equal(elements.get('typing').disabled,true);
+  await run("$('abort').onclick()");
+  assert.equal(run('records[0].status'),'aborted');
+  assert.equal(run('records[0].metrics.accuracy_pct'),null);
+  assert.equal(run('records[0].metrics.homing_response_ms'),null);
+  assert.equal(run('pendingStart'),null);
+  assert.match(elements.get('homingRunSummary').textContent,/0 \/ 2 시행/);
+});
+
+test('homing first contact ignores held fingers, palms and gaps in coverage',async()=>{
+  const {run}=homingLab('C','native',1,'f');
+  run(`$('start').onclick();tick('down',100,1,100,100);tick('heartbeat',200);$('begin').onclick();ready();
+    tick('down',50,2,100,5000);tick('down',120,3,100,100);tick('heartbeat',300);typeChar('f')`);
+  await settleHoming(run);
+  assert.equal(run('records[0].metrics.homing_first_touch_ms'),120);
+  assert.equal(run('records[0].metrics.homing_response_ms'),300);
+  assert.equal(run('records[0].touch.seed.length'),1);
+  run("const damaged=JSON.parse(JSON.stringify(records[0]));damaged.touchClockIssue=10");
+  assert.equal(run('summary(damaged).homing_first_touch_ms'),null);
+  assert.equal(run("homingMetrics(records[0],300,{touch_coverage_intervals:[[100,300]]}).homing_first_touch_ms"),null);
+});
+
+test('native homing commits input events, ignores repeats and rejects paste and multi-character input',async()=>{
+  const {run}=homingLab('C','native',1,'f');
+  run(`$('start').onclick();$('begin').onclick();
+    let prevented=0;
+    for(const handler of $('typing').events.keydown) handler({key:'f',code:'KeyF',repeat:true,preventDefault(){prevented++},currentTarget:$('typing')});
+    for(const handler of $('typing').events.beforeinput) handler({inputType:'insertFromPaste',preventDefault(){prevented++}});
+    $('typing').value='ff';commitText('insertText');`);
+  assert.equal(run('prevented'),2);
+  assert.equal(run('active.homing.response'),null);
+  assert.equal(run("$('typing').value"),'');
+  run(`tick('heartbeat',500);$('typing').value='F';
+    for(const handler of $('typing').events.input) handler({inputType:'insertText',data:'F',isComposing:false});`);
+  await settleHoming(run);
+  assert.equal(run('records[0].homing.response'),'F');
+  assert.equal(run('records[0].homing.correct'),false);
+  assert.equal(run('records[0].metrics.homing_response_ms'),500);
+});
+
+test('homing IME waits for composition commit and a source change cannot score',async()=>{
+  const {run}=homingLab('C','native',1,'f');
+  run(`$('start').onclick();$('begin').onclick();composing=true;$('typing').value='ㅎ';commitText('insertCompositionText')`);
+  assert.equal(run('active.homing.response'),null);
+  run("tick('heartbeat',700);composing=false;$('typing').value='한';commitText('compositionend')");
+  await settleHoming(run);
+  assert.equal(run('records[0].homing.response'),'한');
+  assert.equal(run('records[0].metrics.homing_response_ms'),700);
+  run("$('start').onclick();$('begin').onclick();j.meta.sessionId='other';typeChar('f')");
+  assert.equal(run('phase'),'fault');
+  assert.equal(run('active.homing.response'),null);
+});
+
+test('homing JSON and CSV retain trial metadata, responses and raw touch; mode filter separates trials',async()=>{
+  const {run,elements}=homingLab('B','native',1,'f');
+  run("$('start').onclick();$('begin').onclick();tick('heartbeat',250);typeChar(' ')");
+  await settleHoming(run);
+  run("let exported;download=(name,content)=>exported=content;exportData('json')");
+  const json=JSON.parse(run('exported')),r=json.trials[0];
+  assert.equal(r.protocol,'homing');assert.equal(r.condition,'B');
+  assert.equal(r.homing.keyboard,'ConvBoard');assert.equal(r.homing.response,' ');
+  assert.equal(r.metrics.homing_response_ms,250);assert.equal(r.metrics.homing_correct,false);
+  assert.equal(r.homing.count,1);assert.ok(r.touch.events.length);assert.match(json.definitions.homing,/first committed character/);
+  run("exportData('summary')");assert.match(run('exported'),/homing_response_ms/);assert.match(run('exported'),/homing_number/);
+  run("exportData('events')");assert.match(run('exported'),/homing_response/);assert.match(run('exported'),/homing_cue/);
+  run("$('recordProtocol').value='paragraph';renderRecords()");assert.equal(elements.get('records').children.length,0);
+  run("$('recordProtocol').value='homing';$('recordCondition').value='B';renderRecords()");assert.equal(elements.get('records').children.length,1);
+  run("$('recordCondition').value='single';renderRecords()");assert.equal(elements.get('records').children.length,0);
+  run("$('protocol').value='paragraph';$('protocol').onchange()");assert.equal(elements.get('homingStage').hidden,true);
+  assert.equal(elements.get('typingMetrics').hidden,false);assert.equal(elements.get('typing').disabled,false);
+});
+
+test('homing stops between trials if final touch coverage is incomplete',async()=>{
+  const {run,elements}=homingLab();
+  run(`$('start').onclick();$('begin').onclick();
+    active.touchClockIssue=50;tick('heartbeat',300);typeChar(active.prompt)`);
+  // A clock discontinuity can reject at response time or surface in the final capture.
+  if(run('active')) await run("$('abort').onclick()");
+  await settleHoming(run);
+  assert.equal(run('pendingStart'),null);
+  assert.notEqual(run('records[0].metrics.touch_quality'),'complete');
+  assert.equal(elements.get('paragraphSettings').hidden,false);
+});
+
+test('homing restores settings if the next trial cannot connect',async()=>{
+  const {run,elements}=homingLab();
+  run(`$('start').onclick();$('begin').onclick();tick('heartbeat',300);
+    const realPrepareHoming=prepareHoming;prepareHoming=()=>{throw new Error('connection lost')};typeChar(active.prompt)`);
+  await settleHoming(run);
+  assert.equal(run('records.length'),1);
+  assert.equal(run('pendingStart'),null);
+  assert.equal(elements.get('paragraphSettings').hidden,false);
+  assert.match(elements.get('cueText').textContent,/connection lost/);
+  assert.equal(run('groupedRecords()[0].status'),'interrupted');
+});
+
+test('canceling between homing samples closes the displayed run and a new logging start creates another row',async()=>{
+  const {run,elements}=homingLab();
+  run("$('start').onclick();$('begin').onclick();tick('heartbeat',300);typeChar(active.prompt)");
+  await settleHoming(run);
+  await run("$('abort').onclick();saveQueue");
+  assert.equal(run('records.length'),1);
+  assert.equal(run('records[0].homing.runStatus'),'aborted');
+  assert.equal(run('groupedRecords()[0].status'),'aborted');
+  run("$('recordStatus').value='completed';renderRecords()");
+  assert.equal(elements.get('records').children.length,0);
+  run("$('recordStatus').value='aborted';renderRecords()");
+  assert.equal(elements.get('records').children.length,1);
+  run("$('recordStatus').value='';$('start').onclick();$('begin').onclick();ready();tick('heartbeat',400);typeChar(active.prompt)");
+  await settleHoming(run);
+  assert.equal(run('records[1].trial'),2);
+  assert.equal(elements.get('records').children.length,2);
+  assert.notEqual(run('records[0].homing.runId'),run('records[1].homing.runId'));
+});
+
+test('older homing samples group without rewriting their raw trial numbers or inventing completion',async()=>{
+  const {run}=homingLab();
+  run("$('start').onclick();$('begin').onclick();tick('heartbeat',300);typeChar(active.prompt)");
+  await settleHoming(run);
+  run("tick('heartbeat',1000);$('begin').onclick();ready();tick('heartbeat',400);typeChar('x')");
+  await settleHoming(run);
+  run(`for(const [i,r] of records.entries()) {r.trial=10+i;delete r.homing.runTrial;delete r.homing.runStatus;}
+    const beforeGrouping=JSON.stringify(records);const oldGroups=groupedRecords();`);
+  assert.equal(run('oldGroups.length'),1);assert.equal(run('oldGroups[0].trial'),10);
+  assert.equal(run('oldGroups[0].status'),'completed');
+  assert.equal(run('JSON.stringify(records)===beforeGrouping'),true);
+  assert.equal(run('groupedRecords(records.slice(1))[0].status'),'interrupted','a missing earlier sample must not count as complete');
+  run("const unknown=JSON.parse(JSON.stringify(records));for(const r of unknown)delete r.homing.runId");
+  assert.equal(run('groupedRecords(unknown).length'),2,'samples without a run ID must not be guessed into a shared run');
+});
+
 test('physical layout, swapped landing order and a miss retain calibrated target distances',()=>{
   const g=P.geometry(1536,307.2,19.5,true);
   assert.equal(g.pitchPx,98);assert.ok(Math.abs(g.mmPerPx-.2)<1e-10);

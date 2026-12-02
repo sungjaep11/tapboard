@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Tapboard+ 타이핑 실험 및 이벤트 기록 도구"><title>Tapboard+ · Typing lab</title>
-<link rel="stylesheet" href="styles.css"><script src="metrics.js" defer></script><script src="touch.js" defer></script><script src="phrases.js" defer></script><script src="paragraph.js" defer></script><script src="convboard.js" defer></script><script src="maps.js" defer></script><script src="launcher.js" defer></script><script src="protocol.js" defer></script><script src="app.js" defer></script>
+<link rel="stylesheet" href="styles.css"><script src="metrics.js" defer></script><script src="touch.js" defer></script><script src="phrases.js" defer></script><script src="paragraph.js" defer></script><script src="convboard.js" defer></script><script src="maps.js" defer></script><script src="launcher.js" defer></script><script src="homing.js" defer></script><script src="protocol.js" defer></script><script src="app.js" defer></script>
 </head>
 <body>
 <header class="topbar"><a class="brand" href="./"><span class="brand-icon">t<span>+</span></span>tapboard<span class="brand-plus">+</span><span class="lab-label">TYPING LAB</span></a><div class="local-tag"><i></i> 이 브라우저에 저장</div></header>
@@ -22,13 +22,19 @@
 <div class="section-title"><span class="step">01</span><h2>실험 설정</h2><span class="small-label">SETUP</span></div>
 <fieldset id="settings"><legend class="sr-only">실험 설정</legend>
 <label for="participant">참가자 ID</label><input id="participant" value="P01" maxlength="80" autocomplete="off">
-<label for="protocol">과제</label><select id="protocol"><option value="paragraph">문단 입력 · 탐색 지도</option><option value="single">단일 문장 로깅</option></select>
+<label for="protocol">과제</label><select id="protocol"><option value="paragraph">문단 입력 · 탐색 지도</option><option value="homing">한 글자 homing</option><option value="single">단일 문장 로깅</option></select>
 <div id="paragraphSettings">
 <label for="studyCondition">실험 조건</label><select id="studyCondition"><option value="A">A · ConvBoard · 맨유리</option><option value="B">B · ConvBoard · 필름</option><option value="C" selected>C · TapBoard+ · 맨유리</option><option value="D">D · TapBoard+ · 필름</option></select>
 <p id="conditionSync" class="muted-text" role="status"></p>
-<label for="paragraphCount">진행할 문단 수</label><input id="paragraphCount" type="number" min="1" max="100" step="1" value="1" required>
+<div id="paragraphPlanSettings"><label for="paragraphCount">진행할 문단 수</label><input id="paragraphCount" type="number" min="1" max="100" step="1" value="1" required>
 <p class="muted-text" id="paragraphPlan">1문단 · 총 3문장 · 시작 버튼으로 즉시 시작 · 문장 사이 3초 휴식</p>
 <p class="muted-text">MacKenzie phrase set · 500문장을 무작위로 섞어 사용합니다. 한 문단은 3문장이며, 목록을 다 쓰면 다시 섞습니다.</p>
+</div>
+<div id="homingSettings" hidden>
+<label for="homingCount">진행할 시행 수</label><input id="homingCount" type="number" min="1" max="520" step="1" value="26" required>
+<label for="homingCharacters">사용할 글자 (영문 소문자)</label><input id="homingCharacters" value="abcdefghijklmnopqrstuvwxyz" maxlength="80" autocomplete="off" spellcheck="false">
+<p class="muted-text">선택한 글자를 한 번씩 무작위로 제시한 뒤 다시 섞습니다. 매 시행마다 시작을 누르고, 키보드로 손을 옮겨 표시된 글자를 입력하세요. 첫 글자로 정답·오답을 판정하며 수정 없이 자동 저장합니다.</p>
+</div>
 <p id="displayCalibration" class="muted-text">키보드 연결 후 화면 보정값 자동 감지</p>
 <label for="pitchMm">키 간격 (mm)</label><input id="pitchMm" type="number" step="any" min="1" value="19.5">
 <div id="convSetup"><label for="convSource">키보드 입력 방식</label><select id="convSource"><option value="native">Windows 앱 · TapBoard / ConvBoard</option><option value="browser">브라우저 ConvBoard 창</option></select><p class="muted-text">Windows 앱을 아래 화면에서 실행하고 위쪽에서 실험 페이지를 여세요.</p><div id="convBrowserSetup" hidden><button type="button" id="openConv" class="button secondary">아래 화면 ConvBoard 열기</button><p class="muted-text">아래 화면에서 전체 화면 버튼을 누르세요. 이 조건에서는 Windows 키보드 앱을 닫습니다.</p></div></div>
@@ -47,15 +53,30 @@
 <div class="session-meta"><span id="trialLabel">TRIAL 01</span><span id="phraseLabel">ENGLISH / 01</span><button id="nextPrompt" class="text-button">다른 문장 ↗</button></div>
 <noscript>실험을 실행하려면 이 파일을 Chrome 또는 Edge로 열고 JavaScript를 허용하세요.</noscript>
 <div id="cue" class="cue" role="status"><span id="cueIcon">↳</span><div><strong id="cueTitle" tabindex="-1">실험 페이지 준비 중</strong><p id="cueText">이 안내가 계속 보이면 HTML 파일을 Chrome 또는 Edge에서 직접 여세요.</p></div><span id="countdown"></span></div>
-<div class="prompt-label">아래 문장을 그대로 입력하세요 <span id="progressLabel">0 / 0</span></div>
+<div id="homingStage" class="homing-stage" hidden>
+<span class="eyebrow">HOMING / SINGLE CHARACTER</span>
+<label for="typing" id="homingTarget" class="homing-target">·</label>
+<p id="homingFeedback" class="homing-feedback" role="status">시작을 누르면 글자가 나타납니다.</p>
+</div>
+<div id="promptInstruction" class="prompt-label">아래 문장을 그대로 입력하세요 <span id="progressLabel">0 / 0</span></div>
 <label for="typing" id="prompt" class="prompt">my watch fell in the water</label>
 <textarea id="typing" class="typing" aria-label="따라 치기" aria-describedby="prompt" placeholder="여기에 따라 치세요" rows="1" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
-<div class="progress-track"><div id="progressBar"></div></div>
-<div class="input-caption"><span>공백·대소문자·문장부호를 포함합니다.</span><span>붙여넣기 차단 · 한글 IME 지원</span></div>
+<div id="typingProgress" class="progress-track"><div id="progressBar"></div></div>
+<div id="inputCaption" class="input-caption"><span>공백·대소문자·문장부호를 포함합니다.</span><span>붙여넣기 차단 · 한글 IME 지원</span></div>
 <div class="recording-line"><span id="recordingDot" class="tiny-dot"></span><span id="recordingStatus">기록 대기 중</span><span id="elapsed" title="피험자가 시작 버튼을 누른 뒤 경과 시간" aria-label="시작 버튼을 누른 뒤 경과 시간">00:00.0</span></div>
 </section>
 </div>
-<section class="metrics" aria-label="실시간 측정값">
+<section id="homingMetrics" hidden aria-label="한 글자 homing 측정값">
+<div class="metrics">
+<article class="metric"><div>입력 반응시간 <span>ms</span></div><strong id="homingResponse">—</strong><small>글자 표시 → 첫 글자 입력 확정</small></article>
+<article class="metric"><div>첫 응답 판정</div><strong id="homingCorrect">—</strong><small>대소문자 포함 정확히 일치</small></article>
+<article class="metric"><div>첫 키보드 접촉 <span>ms</span></div><strong id="homingFirstTouch">—</strong><small>표시 후 키보드 안 새 접촉까지</small></article>
+<article class="metric"><div>이번 묶음 정확도 <span>%</span></div><strong id="homingRunAccuracy">—</strong><small>정답 시행 / 완료한 시행</small></article>
+<article class="metric"><div>정답 평균 시간 <span>ms</span></div><strong id="homingRunMean">—</strong><small>이번 묶음의 정답 시행만 평균</small></article>
+</div><p id="homingRunSummary" class="muted-text" role="status"></p>
+<p class="muted-text">입력 반응시간은 글자 표시부터 실제 문자 입력까지이며 손 이동과 키 탐색·입력을 포함합니다. 첫 접촉은 F·J에 정확히 손을 놓았는지에 대한 판정이 아닙니다. 터치 연결은 문단 모드와 같은 방식으로 사용합니다.</p>
+</section>
+<section id="typingMetrics" class="metrics" aria-label="실시간 측정값">
 <article class="metric"><div>입력 속도 <span>WPM</span></div><strong id="wpm">—</strong><small>첫 문자 → 마지막 편집</small></article>
 <article class="metric"><div>문장 정확도 <span>%</span></div><strong id="accuracy">—</strong><small>전체 프롬프트 · 편집 거리 기준</small></article>
 <article class="metric"><div>첫 키 반응 <span>ms</span></div><strong id="latency">—</strong><small>입력 신호 → 첫 키 이벤트</small></article>
@@ -64,10 +85,10 @@
 </section>
 <section class="panel results">
 <div class="results-head"><div class="section-title"><span class="step">03</span><h2>회차 기록</h2><span id="recordCount" class="count">0</span></div><div class="export-buttons"><button id="exportSummary" class="button small secondary">↓ 요약 CSV</button><button id="exportEvents" class="button small secondary">↓ 이벤트 CSV</button></div></div>
-<div class="record-filters"><label for="recordSearch">참가자 / 메모 검색<input id="recordSearch" type="search" placeholder="참가자 ID 또는 메모"></label><label for="recordCondition">조건<select id="recordCondition"><option value="">전체 조건</option><option value="A">A · ConvBoard · 맨유리</option><option value="B">B · ConvBoard · 필름</option><option value="C">C · TapBoard+ · 맨유리</option><option value="D">D · TapBoard+ · 필름</option><option value="single">단일 문장 로그</option></select></label><label for="recordStatus">상태<select id="recordStatus"><option value="">전체 상태</option><option value="completed">완료</option><option value="aborted">중단</option><option value="interrupted">복구 / 불완전</option></select></label></div>
+<div class="record-filters"><label for="recordSearch">참가자 / 메모 검색<input id="recordSearch" type="search" placeholder="참가자 ID 또는 메모"></label><label for="recordCondition">조건<select id="recordCondition"><option value="">전체 조건</option><option value="A">A · ConvBoard · 맨유리</option><option value="B">B · ConvBoard · 필름</option><option value="C">C · TapBoard+ · 맨유리</option><option value="D">D · TapBoard+ · 필름</option><option value="single">단일 문장 로그</option></select></label><label for="recordProtocol">과제<select id="recordProtocol"><option value="">전체 과제</option><option value="paragraph">문단 입력</option><option value="homing">한 글자 homing</option><option value="single">단일 문장</option></select></label><label for="recordStatus">상태<select id="recordStatus"><option value="">전체 상태</option><option value="completed">완료</option><option value="aborted">중단</option><option value="interrupted">복구 / 불완전</option></select></label></div>
 <div class="record-toolbar"><span id="recordSelection" class="muted-text" role="status"></span><div class="record-actions"><button id="exportSelected" class="button small secondary" disabled>선택 JSON 저장</button><button id="deleteSelected" class="button small danger" disabled>선택 삭제</button><button id="deleteAll" class="button small danger" disabled>전체 삭제</button></div></div>
-<p class="muted-text">현재 브라우저·주소에 저장된 기록입니다. 삭제 시 해당 회차의 입력·터치 이벤트도 함께 지워집니다. 다운로드한 파일과 다른 주소의 기록은 별도로 관리됩니다. 요약·이벤트 CSV는 전체 기록을 내보냅니다.</p>
-<div class="table-scroll"><table class="records-table"><thead><tr><th><input id="selectRecords" type="checkbox" aria-label="표시된 기록 모두 선택"></th><th>회차 / 참가자</th><th>기록 시각</th><th>조건</th><th>상태</th><th>WPM</th><th>정확도</th><th>첫 키</th><th>지시 레스팅</th><th>실측 레스팅</th><th>관리</th></tr></thead><tbody id="records"></tbody></table></div>
+<p class="muted-text">현재 브라우저·주소에 저장된 기록입니다. 한 글자 homing은 한 번의 로깅 시작을 한 회차로 묶습니다. ‘보기’에서 각 시행을 확인하세요. 회차를 삭제하면 포함된 모든 시행의 입력·터치 이벤트도 함께 지워집니다. 다운로드한 파일과 다른 주소의 기록은 유지됩니다. 요약 CSV는 회차별로, 이벤트 CSV는 개별 이벤트로 내보냅니다.</p>
+<div class="table-scroll"><table class="records-table"><thead><tr><th><input id="selectRecords" type="checkbox" aria-label="표시된 기록 모두 선택"></th><th>회차 / 참가자</th><th>기록 시각</th><th>조건</th><th>과제 / 응답</th><th>상태</th><th>WPM</th><th>정확도</th><th>입력 반응시간</th><th>첫 키</th><th>지시 레스팅</th><th>실측 레스팅</th><th>관리</th></tr></thead><tbody id="records"></tbody></table></div>
 <p id="noRecordMatches" class="empty" hidden>검색 조건에 맞는 기록이 없습니다.</p>
 <div id="empty" class="empty"><span>⌨</span><strong>첫 번째 기록을 기다리고 있어요.</strong><p>설정을 확인한 뒤 로깅을 시작하세요. 완료한 회차가 여기에 쌓입니다.</p></div>
 </section>

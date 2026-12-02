@@ -3,10 +3,12 @@ const experimentPhraseDeck=new TapPhraseDeck(mackenziePhrases), paragraphPractic
 let studyTouchState=null, studyRun=null, paragraphPracticeIndex=0;
 // The browser-only keyboard uses this panel's reported visible width. Native apps send their own calibration.
 const browserDisplayWidthMm=302;
-const integrated=()=>$('protocol').value==='paragraph';
+const integrated=()=>['paragraph','homing'].includes($('protocol').value);
+const homingMode=()=>$('protocol').value==='homing';
+const studyTask=trial=>trial?.paragraph ?? trial?.homing;
 const isConv=()=>P.conditions[$('studyCondition').value].keyboard==='ConvBoard';
 const browserConv=()=>isConv() && $('convSource').value==='browser';
-const browserTrial=trial=>trial?.paragraph?.touchSource==='browser-pointer';
+const browserTrial=trial=>studyTask(trial)?.touchSource==='browser-pointer';
 const studyLink=trial=>browserTrial(trial)?conv:touchLink;
 const legacyConditions={A:'ConvBoard',B:'ConvBoard · 필름',C:'Tapboard+',D:'Tapboard+ · Overlay'};
 function detectedKeyboard() {
@@ -53,6 +55,9 @@ function setupProtocol() {
   const on=integrated();
   $('typing').readOnly=false;
   $('paragraphSettings').hidden=!on;
+  $('paragraphPlanSettings').hidden=homingMode();
+  $('homingSettings').hidden=!homingMode();
+  setupHomingUI();
   for(const el of ['legacyPrompt','legacyCondition']) $(el).hidden=on;
   $('convSetup').hidden=false;$('convBrowserSetup').hidden=!browserConv();
   $('nextPrompt').hidden=on && (!!active || !!pendingStart);
@@ -63,7 +68,11 @@ function setupProtocol() {
     nativeHelp()):
     nativeHelp();
   renderTouchStatus();
-  if(!active && !pendingStart && !finalizing && on) {
+  if(!active && !pendingStart && !finalizing && homingMode()) {
+    if(phase!=='done') showPractice();
+    else setPhase(phase);
+    renderPrompt();
+  } else if(!active && !pendingStart && !finalizing && on) {
     $('typing').value='';$('typing').disabled=false;
     if(phase!=='done') showPractice();
     conv.typing=browserConv();
@@ -87,7 +96,7 @@ function requestedParagraphs() {
   return count;
 }
 function previewParagraph() {
-  if(active || pendingStart || finalizing || !integrated()) return;
+  if(active || pendingStart || finalizing || !integrated() || homingMode()) return;
   const count=$('paragraphCount').valueAsNumber;
   $('paragraphPlan').textContent=Number.isSafeInteger(count) && count>=1 && count<=100 ?
     count+'문단 · 총 '+count*3+'문장 · 매 문단 시작 버튼으로 즉시 시작 · 문장 사이 3초 휴식':'문단 수를 1~100 사이의 정수로 입력하세요.';
@@ -101,9 +110,8 @@ function prepareStudyRun() {
     paragraphs:Array.from({length:total},(_,i)=>entries.slice(i*3,i*3+3).map(e=>e.prompt)),
     phraseIndices:Array.from({length:total},(_,i)=>entries.slice(i*3,i*3+3).map(e=>e.sourceIndex))};
 }
-function prepareParagraph(run) {
+function prepareStudySource() {
   const code=$('studyCondition').value, c=P.conditions[code], settings=calibration();
-  const sentences=run.paragraphs[run.index];
   let g;
   if(browserConv()) {
     if(!conv.ready(settings)) throw new Error('아래 화면에서 ConvBoard 창을 전체 화면으로 여세요.');
@@ -119,30 +127,35 @@ function prepareParagraph(run) {
       throw new Error('키보드 앱의 화면 보정값(mm)이 없습니다. 최신 키보드 앱을 실행하고 다시 연결하세요.');
     g=P.geometry(meta.widthPx,settings.widthMm,settings.pitchMm,true,meta.pitchPx || null);
   }
-  return {...c,runId:run.id,number:run.index+1,count:run.total,phraseOrder:run.phraseOrder,
-    touchSource:browserConv()?'browser-pointer':'windows-touch',condition:code,geometry:g,home:[],phases:[],sentences:sentences.map((prompt,index)=>({
+  return {...c,touchSource:browserConv()?'browser-pointer':'windows-touch',condition:code,geometry:g};
+}
+function prepareParagraph(run) {
+  const source=prepareStudySource(), g=source.geometry, sentences=run.paragraphs[run.index];
+  return {...source,runId:run.id,number:run.index+1,count:run.total,phraseOrder:run.phraseOrder,
+    home:[],phases:[],sentences:sentences.map((prompt,index)=>({
     index,sourceIndex:run.phraseIndices[run.index][index],prompt,text:'',cueMs:null,submittedMs:null})),index:0,restMs:P.restMs,startCountdownMs:0,homeTask:'none',
     restPolicy:'timed',displayWidthPx:g.widthPx,minDurationMs:P.minDurationMs,
     minPathMm:P.minPathMm,distanceDefinition:'sum of consecutive touch sample distances'};
 }
-function prepareStart(paragraph,prompt) {
-  pendingStart={paragraph,prompt,
-    sourceSessionId:studyLink({paragraph}).journal.meta.sessionId};
+function prepareStart(task,prompt,kind='paragraph') {
+  pendingStart={[kind]:task,prompt,
+    sourceSessionId:studyLink({[kind]:task}).journal.meta.sessionId};
   composing=false;$('typing').value='';
   conv.locked=browserTrial(pendingStart);conv.typing=false;conv.caps=false;
   setPhase('waiting');
   $('paragraphSettings').hidden=true;
-  $('trialLabel').textContent=`TRIAL ${String(nextTrialNumber()).padStart(2,'0')}`;
+  $('trialLabel').textContent=`TRIAL ${String(kind==='homing'?task.runTrial:nextTrialNumber()).padStart(2,'0')}`;
   $('elapsed').textContent='00:00.0';
   for(const name of ['wpm','accuracy','latency']) $(name).textContent='—';
   for(const name of ['restMetric','idleMetric']) $(name).textContent='0.0';
   $('physicalRest').textContent='— s';
-  setCue('준비되면 시작 버튼을 눌러 주세요','피험자가 시작을 누르면 바로 문장이 나타나고 기록을 시작합니다.','▶');
+  setCue('준비되면 시작 버튼을 눌러 주세요',kind==='homing'?'시작을 누르면 가운데에 글자 하나가 나타납니다. 키보드로 손을 옮겨 그 글자를 입력하세요.':'피험자가 시작을 누르면 바로 문장이 나타나고 기록을 시작합니다.','▶');
   $('countdown').textContent='';
   renderPrompt();renderRecords();$('begin').focus();
 }
 function cancelStart(message='') {
-  pendingStart=null;studyRun=null;conv.locked=false;conv.typing=false;
+  if(pendingStart?.homing) markHomingRunEnd(message?'interrupted':'aborted');
+  pendingStart=null;studyRun=null;homingRun=null;conv.locked=false;conv.typing=false;
   composing=false;$('typing').value='';$('countdown').textContent='';
   setPhase('ready');setupProtocol();renderRecords();
   if(message) startProblem(message);
@@ -155,13 +168,13 @@ function startPreparedParagraph() {
   const prepared=pendingStart;
   try {
     // Recheck the keyboard at the participant's click; never record against a changed source.
-    const paragraph=prepareParagraph(studyRun), journal=studyLink(prepared).journal;
+    const task=prepared.homing?prepareHoming(homingRun):prepareParagraph(studyRun), journal=studyLink(prepared).journal;
     if(journal.meta.sessionId!==prepared.sourceSessionId || journal.integrityFault || journal.error || journal.ended)
       throw new Error('시작 대기 중 키보드 연결이 바뀌거나 끊겼습니다. 연결을 확인하고 다시 시작하세요.');
-    prepared.paragraph=paragraph;
+    prepared[prepared.homing?'homing':'paragraph']=task;
   } catch(error) {cancelStart(error.message);return;}
   pendingStart=null;
-  beginRecording(prepared.paragraph,prepared.prompt,participantStartPerf);
+  beginRecording(prepared.paragraph,prepared.prompt,participantStartPerf,prepared.homing);
 }
 function paragraphProgress(p) {return '문단 '+p.number+' / '+p.count+' · 문장 '+(p.index+1)+' / '+p.sentences.length;}
 function studyPhase(name,description) {
@@ -213,12 +226,13 @@ function submitSentence() {
 }
 function studyFault(message) {
   if(pendingStart) {cancelStart(message+' 준비를 취소했습니다. 연결을 확인하고 다시 시작하세요.');return;}
+  if(active?.homing) {homingFault(message);return;}
   if(!active?.paragraph || phase==='fault') return;
   logEvent('touch_failure',{message});active.paragraph.failure=message;
   studyPhase('fault',message+' 중단을 눌러 현재 기록을 저장하세요.');persist(active);
 }
 function processStudyTouch() {
-  if(!active?.paragraph || phase==='fault') return;
+  if(!studyTask(active) || phase==='fault') return;
   const touch=active.touch, gate=studyTouchState;
   if(!touch) return;
   if((browserTrial(active) && (!conv.win || conv.win.closed)) ||
@@ -252,14 +266,20 @@ function advanceStudyTimer(now=time()) {
   showSentence();
 }
 function convKey(label,shift,caps,type,contactId) {
-  const practicing=!active && !pendingStart && !finalizing && integrated() && browserConv();
-  if(!conv.typing || !practicing && (!active?.paragraph || phase!=='typing')) return;
+  const practicing=!active && !pendingStart && !finalizing && integrated() && !homingMode() && browserConv();
+  if(!conv.typing || !practicing && (!studyTask(active) || phase!=='typing')) return;
   if(practicing && phase==='done') showPractice();
   const plain="`1234567890-=[]\\;',./", shifted='~!@#$%^&*()_+{}|:"<>?';
   let key=label;
   if(/^[a-z]$/.test(key)) key=shift!==caps?key.toUpperCase():key;
   else if(shift && key.length===1 && plain.includes(key)) key=shifted[plain.indexOf(key)];
   if(key==='Space') key=' ';
+  if(active?.homing) {
+    const character=Array.from(key).length===1 && !['↑','↓','←','→','⏻'].includes(key);
+    logEvent(type,{key,code:label,typingKey:character,repeat:false,contactId});
+    if(type==='keydown' && character) {$('typing').value=key;commitText('insertText');}
+    return;
+  }
   const arrows=['←','→','↑','↓'];
   const edit=['Backspace','Del','Enter'].includes(key) || key.length===1 && !['↑','↓','←','→','⏻'].includes(key);
   logEvent(type,{key,code:label,typingKey:edit,repeat:false,contactId});
@@ -299,7 +319,7 @@ function initStudyUI() {
   $('condition').onchange=()=>{if(launcherSwitching())return;syncKeyboardCondition();setupProtocol();renderMaps();};
   $('openConv').onclick=()=>{
     if(active || pendingStart || finalizing || launcherSwitching()) return;
-    try {const s=calibration();P.geometry(1000,s.widthMm,s.pitchMm,false);conv.open(s,convKey,studyFault);conv.typing=!active && !pendingStart && !finalizing;}
+    try {const s=calibration();P.geometry(1000,s.widthMm,s.pitchMm,false);conv.open(s,convKey,studyFault);conv.typing=!homingMode() && !active && !pendingStart && !finalizing;}
     catch(e){notify(e.message);}
   };
   $('mapCondition').onchange=renderMaps;
@@ -334,7 +354,7 @@ function initStudyUI() {
   });
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden && pendingStart) cancelStart('실험 화면이 숨겨져 시작을 취소했습니다. 화면을 열고 다시 시작하세요.');
-    if(document.hidden && active?.paragraph) studyFault('실험 화면이 숨겨졌습니다.');
+    if(document.hidden && studyTask(active)) studyFault('실험 화면이 숨겨졌습니다.');
   });
   window.addEventListener('pagehide',()=>{if(conv.win && !conv.win.closed) conv.win.close();});
   setupProtocol();

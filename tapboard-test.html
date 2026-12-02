@@ -21,6 +21,13 @@
   resize:none;
 }
 .typing:focus{box-shadow:none}
+.homing-stage{display:flex;flex:1;min-height:280px;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px;padding:24px 8px}
+.homing-stage .eyebrow{margin:0;color:var(--muted)}
+.homing-target{font:120px/1.2 var(--mono);color:var(--ink);margin:0;min-width:1.2em;cursor:text}
+.homing-feedback{font-size:13px;color:var(--muted);min-height:1.8em;margin:0;line-height:1.8}
+.typing.homing-input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0;overflow:hidden;pointer-events:none}
+#homingMetrics .metrics{margin-bottom:8px}#homingMetrics>p{margin:6px 0 16px}#homingCorrect{font-size:26px}
+#homingSettings{grid-column:1/-1}
 .typing::placeholder{color:#89969c}
 .typing:disabled::placeholder{color:transparent}
 .session-header{flex-wrap:wrap;row-gap:12px}.session-header h2{white-space:nowrap}.session-actions{display:flex;align-items:center;gap:10px;margin-left:auto;max-width:100%}.session-actions .state{margin-left:0;flex-shrink:0;white-space:nowrap}.session-actions .button{white-space:nowrap}
@@ -33,7 +40,7 @@
 #mapPanel canvas{display:block;width:100%;height:auto;margin:8px 0 18px;border:1px solid #ddd;border-radius:6px}#mapPanel select{width:auto}#mapPanel h3{font-size:15px}#convSetup button{margin-top:12px}#paragraphSettings .muted-text{font-size:12px}
 .launcher-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:18px}.launcher-controls .button{white-space:nowrap}#launcherStatus{font-size:11px;color:#8e7560}#launcherStatus.connected{color:var(--teal)}#launcherHint{margin-top:9px;max-width:900px}
 #mapFile{max-width:15em}#mapPanel .export-buttons{align-items:center;flex-wrap:wrap}
-.record-filters{display:grid;grid-template-columns:2fr 1.5fr 1fr;gap:14px}.record-filters label{margin:0}.record-filters input,.record-filters select{margin-top:7px}.record-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}.record-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.danger{background:#fff6f4;border-color:#efc9c4;color:#a3382e}.records-table input[type=checkbox]{width:16px;height:16px;accent-color:var(--teal)}.records-table .record-actions{flex-wrap:nowrap;gap:14px}.records-table .delete-record{color:#a3382e}#deleteRecordsDialog{max-width:500px}#deleteRecordsDialog p{line-height:1.8}#deleteRecordsDialog .record-actions{justify-content:flex-end;margin-top:22px}#deleteRecordsError{color:#a3382e}@media(max-width:760px){.record-filters{grid-template-columns:1fr 1fr}.record-filters label:first-child{grid-column:1/-1}.record-toolbar .record-actions{width:100%}}
+.record-filters{display:grid;grid-template-columns:2fr 1.5fr 1fr 1fr;gap:14px}.record-filters label{margin:0}.record-filters input,.record-filters select{margin-top:7px}.record-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}.record-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.danger{background:#fff6f4;border-color:#efc9c4;color:#a3382e}.records-table input[type=checkbox]{width:16px;height:16px;accent-color:var(--teal)}.records-table .record-actions{flex-wrap:nowrap;gap:14px}.records-table .delete-record{color:#a3382e}#deleteRecordsDialog{max-width:500px}#deleteRecordsDialog p{line-height:1.8}#deleteRecordsDialog .record-actions{justify-content:flex-end;margin-top:22px}#deleteRecordsError{color:#a3382e}@media(max-width:760px){.record-filters{grid-template-columns:1fr 1fr}.record-filters label:first-child{grid-column:1/-1}.record-toolbar .record-actions{width:100%}}
 </style>
 </head>
 <body>
@@ -53,13 +60,19 @@
 <div class="section-title"><span class="step">01</span><h2>실험 설정</h2><span class="small-label">SETUP</span></div>
 <fieldset id="settings"><legend class="sr-only">실험 설정</legend>
 <label for="participant">참가자 ID</label><input id="participant" value="P01" maxlength="80" autocomplete="off">
-<label for="protocol">과제</label><select id="protocol"><option value="paragraph">문단 입력 · 탐색 지도</option><option value="single">단일 문장 로깅</option></select>
+<label for="protocol">과제</label><select id="protocol"><option value="paragraph">문단 입력 · 탐색 지도</option><option value="homing">한 글자 homing</option><option value="single">단일 문장 로깅</option></select>
 <div id="paragraphSettings">
 <label for="studyCondition">실험 조건</label><select id="studyCondition"><option value="A">A · ConvBoard · 맨유리</option><option value="B">B · ConvBoard · 필름</option><option value="C" selected>C · TapBoard+ · 맨유리</option><option value="D">D · TapBoard+ · 필름</option></select>
 <p id="conditionSync" class="muted-text" role="status"></p>
-<label for="paragraphCount">진행할 문단 수</label><input id="paragraphCount" type="number" min="1" max="100" step="1" value="1" required>
+<div id="paragraphPlanSettings"><label for="paragraphCount">진행할 문단 수</label><input id="paragraphCount" type="number" min="1" max="100" step="1" value="1" required>
 <p class="muted-text" id="paragraphPlan">1문단 · 총 3문장 · 시작 버튼으로 즉시 시작 · 문장 사이 3초 휴식</p>
 <p class="muted-text">MacKenzie phrase set · 500문장을 무작위로 섞어 사용합니다. 한 문단은 3문장이며, 목록을 다 쓰면 다시 섞습니다.</p>
+</div>
+<div id="homingSettings" hidden>
+<label for="homingCount">진행할 시행 수</label><input id="homingCount" type="number" min="1" max="520" step="1" value="26" required>
+<label for="homingCharacters">사용할 글자 (영문 소문자)</label><input id="homingCharacters" value="abcdefghijklmnopqrstuvwxyz" maxlength="80" autocomplete="off" spellcheck="false">
+<p class="muted-text">선택한 글자를 한 번씩 무작위로 제시한 뒤 다시 섞습니다. 매 시행마다 시작을 누르고, 키보드로 손을 옮겨 표시된 글자를 입력하세요. 첫 글자로 정답·오답을 판정하며 수정 없이 자동 저장합니다.</p>
+</div>
 <p id="displayCalibration" class="muted-text">키보드 연결 후 화면 보정값 자동 감지</p>
 <label for="pitchMm">키 간격 (mm)</label><input id="pitchMm" type="number" step="any" min="1" value="19.5">
 <div id="convSetup"><label for="convSource">키보드 입력 방식</label><select id="convSource"><option value="native">Windows 앱 · TapBoard / ConvBoard</option><option value="browser">브라우저 ConvBoard 창</option></select><p class="muted-text">Windows 앱을 아래 화면에서 실행하고 위쪽에서 실험 페이지를 여세요.</p><div id="convBrowserSetup" hidden><button type="button" id="openConv" class="button secondary">아래 화면 ConvBoard 열기</button><p class="muted-text">아래 화면에서 전체 화면 버튼을 누르세요. 이 조건에서는 Windows 키보드 앱을 닫습니다.</p></div></div>
@@ -78,15 +91,30 @@
 <div class="session-meta"><span id="trialLabel">TRIAL 01</span><span id="phraseLabel">ENGLISH / 01</span><button id="nextPrompt" class="text-button">다른 문장 ↗</button></div>
 <noscript>실험을 실행하려면 이 파일을 Chrome 또는 Edge로 열고 JavaScript를 허용하세요.</noscript>
 <div id="cue" class="cue" role="status"><span id="cueIcon">↳</span><div><strong id="cueTitle" tabindex="-1">실험 페이지 준비 중</strong><p id="cueText">이 안내가 계속 보이면 HTML 파일을 Chrome 또는 Edge에서 직접 여세요.</p></div><span id="countdown"></span></div>
-<div class="prompt-label">아래 문장을 그대로 입력하세요 <span id="progressLabel">0 / 0</span></div>
+<div id="homingStage" class="homing-stage" hidden>
+<span class="eyebrow">HOMING / SINGLE CHARACTER</span>
+<label for="typing" id="homingTarget" class="homing-target">·</label>
+<p id="homingFeedback" class="homing-feedback" role="status">시작을 누르면 글자가 나타납니다.</p>
+</div>
+<div id="promptInstruction" class="prompt-label">아래 문장을 그대로 입력하세요 <span id="progressLabel">0 / 0</span></div>
 <label for="typing" id="prompt" class="prompt">my watch fell in the water</label>
 <textarea id="typing" class="typing" aria-label="따라 치기" aria-describedby="prompt" placeholder="여기에 따라 치세요" rows="1" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
-<div class="progress-track"><div id="progressBar"></div></div>
-<div class="input-caption"><span>공백·대소문자·문장부호를 포함합니다.</span><span>붙여넣기 차단 · 한글 IME 지원</span></div>
+<div id="typingProgress" class="progress-track"><div id="progressBar"></div></div>
+<div id="inputCaption" class="input-caption"><span>공백·대소문자·문장부호를 포함합니다.</span><span>붙여넣기 차단 · 한글 IME 지원</span></div>
 <div class="recording-line"><span id="recordingDot" class="tiny-dot"></span><span id="recordingStatus">기록 대기 중</span><span id="elapsed" title="피험자가 시작 버튼을 누른 뒤 경과 시간" aria-label="시작 버튼을 누른 뒤 경과 시간">00:00.0</span></div>
 </section>
 </div>
-<section class="metrics" aria-label="실시간 측정값">
+<section id="homingMetrics" hidden aria-label="한 글자 homing 측정값">
+<div class="metrics">
+<article class="metric"><div>입력 반응시간 <span>ms</span></div><strong id="homingResponse">—</strong><small>글자 표시 → 첫 글자 입력 확정</small></article>
+<article class="metric"><div>첫 응답 판정</div><strong id="homingCorrect">—</strong><small>대소문자 포함 정확히 일치</small></article>
+<article class="metric"><div>첫 키보드 접촉 <span>ms</span></div><strong id="homingFirstTouch">—</strong><small>표시 후 키보드 안 새 접촉까지</small></article>
+<article class="metric"><div>이번 묶음 정확도 <span>%</span></div><strong id="homingRunAccuracy">—</strong><small>정답 시행 / 완료한 시행</small></article>
+<article class="metric"><div>정답 평균 시간 <span>ms</span></div><strong id="homingRunMean">—</strong><small>이번 묶음의 정답 시행만 평균</small></article>
+</div><p id="homingRunSummary" class="muted-text" role="status"></p>
+<p class="muted-text">입력 반응시간은 글자 표시부터 실제 문자 입력까지이며 손 이동과 키 탐색·입력을 포함합니다. 첫 접촉은 F·J에 정확히 손을 놓았는지에 대한 판정이 아닙니다. 터치 연결은 문단 모드와 같은 방식으로 사용합니다.</p>
+</section>
+<section id="typingMetrics" class="metrics" aria-label="실시간 측정값">
 <article class="metric"><div>입력 속도 <span>WPM</span></div><strong id="wpm">—</strong><small>첫 문자 → 마지막 편집</small></article>
 <article class="metric"><div>문장 정확도 <span>%</span></div><strong id="accuracy">—</strong><small>전체 프롬프트 · 편집 거리 기준</small></article>
 <article class="metric"><div>첫 키 반응 <span>ms</span></div><strong id="latency">—</strong><small>입력 신호 → 첫 키 이벤트</small></article>
@@ -95,10 +123,10 @@
 </section>
 <section class="panel results">
 <div class="results-head"><div class="section-title"><span class="step">03</span><h2>회차 기록</h2><span id="recordCount" class="count">0</span></div><div class="export-buttons"><button id="exportSummary" class="button small secondary">↓ 요약 CSV</button><button id="exportEvents" class="button small secondary">↓ 이벤트 CSV</button></div></div>
-<div class="record-filters"><label for="recordSearch">참가자 / 메모 검색<input id="recordSearch" type="search" placeholder="참가자 ID 또는 메모"></label><label for="recordCondition">조건<select id="recordCondition"><option value="">전체 조건</option><option value="A">A · ConvBoard · 맨유리</option><option value="B">B · ConvBoard · 필름</option><option value="C">C · TapBoard+ · 맨유리</option><option value="D">D · TapBoard+ · 필름</option><option value="single">단일 문장 로그</option></select></label><label for="recordStatus">상태<select id="recordStatus"><option value="">전체 상태</option><option value="completed">완료</option><option value="aborted">중단</option><option value="interrupted">복구 / 불완전</option></select></label></div>
+<div class="record-filters"><label for="recordSearch">참가자 / 메모 검색<input id="recordSearch" type="search" placeholder="참가자 ID 또는 메모"></label><label for="recordCondition">조건<select id="recordCondition"><option value="">전체 조건</option><option value="A">A · ConvBoard · 맨유리</option><option value="B">B · ConvBoard · 필름</option><option value="C">C · TapBoard+ · 맨유리</option><option value="D">D · TapBoard+ · 필름</option><option value="single">단일 문장 로그</option></select></label><label for="recordProtocol">과제<select id="recordProtocol"><option value="">전체 과제</option><option value="paragraph">문단 입력</option><option value="homing">한 글자 homing</option><option value="single">단일 문장</option></select></label><label for="recordStatus">상태<select id="recordStatus"><option value="">전체 상태</option><option value="completed">완료</option><option value="aborted">중단</option><option value="interrupted">복구 / 불완전</option></select></label></div>
 <div class="record-toolbar"><span id="recordSelection" class="muted-text" role="status"></span><div class="record-actions"><button id="exportSelected" class="button small secondary" disabled>선택 JSON 저장</button><button id="deleteSelected" class="button small danger" disabled>선택 삭제</button><button id="deleteAll" class="button small danger" disabled>전체 삭제</button></div></div>
-<p class="muted-text">현재 브라우저·주소에 저장된 기록입니다. 삭제 시 해당 회차의 입력·터치 이벤트도 함께 지워집니다. 다운로드한 파일과 다른 주소의 기록은 별도로 관리됩니다. 요약·이벤트 CSV는 전체 기록을 내보냅니다.</p>
-<div class="table-scroll"><table class="records-table"><thead><tr><th><input id="selectRecords" type="checkbox" aria-label="표시된 기록 모두 선택"></th><th>회차 / 참가자</th><th>기록 시각</th><th>조건</th><th>상태</th><th>WPM</th><th>정확도</th><th>첫 키</th><th>지시 레스팅</th><th>실측 레스팅</th><th>관리</th></tr></thead><tbody id="records"></tbody></table></div>
+<p class="muted-text">현재 브라우저·주소에 저장된 기록입니다. 한 글자 homing은 한 번의 로깅 시작을 한 회차로 묶습니다. ‘보기’에서 각 시행을 확인하세요. 회차를 삭제하면 포함된 모든 시행의 입력·터치 이벤트도 함께 지워집니다. 다운로드한 파일과 다른 주소의 기록은 유지됩니다. 요약 CSV는 회차별로, 이벤트 CSV는 개별 이벤트로 내보냅니다.</p>
+<div class="table-scroll"><table class="records-table"><thead><tr><th><input id="selectRecords" type="checkbox" aria-label="표시된 기록 모두 선택"></th><th>회차 / 참가자</th><th>기록 시각</th><th>조건</th><th>과제 / 응답</th><th>상태</th><th>WPM</th><th>정확도</th><th>입력 반응시간</th><th>첫 키</th><th>지시 레스팅</th><th>실측 레스팅</th><th>관리</th></tr></thead><tbody id="records"></tbody></table></div>
 <p id="noRecordMatches" class="empty" hidden>검색 조건에 맞는 기록이 없습니다.</p>
 <div id="empty" class="empty"><span>⌨</span><strong>첫 번째 기록을 기다리고 있어요.</strong><p>설정을 확인한 뒤 로깅을 시작하세요. 완료한 회차가 여기에 쌓입니다.</p></div>
 </section>
@@ -1506,15 +1534,229 @@ function initLauncherUI() {
   renderLauncherControls();
   setInterval(()=>nativeLauncher.refresh(),3000);
 }
+</script><script>// One character per trial. A participant click reveals the target; the first
+// committed character ends the trial, including an incorrect response.
+let homingRun=null, homingFeedback=null;
+function prepareHomingRun() {
+  const total=$('homingCount').valueAsNumber;
+  if(!Number.isSafeInteger(total) || total<1 || total>520)
+    throw new Error('시행 수를 1~520 사이의 정수로 입력하세요.');
+  const characters=$('homingCharacters').value.replace(/\s/g,'');
+  if(!/^[a-z]+$/.test(characters)) throw new Error('사용할 글자는 영문 소문자 a–z로 입력하세요. 공백으로 구분할 수 있습니다.');
+  const alphabet=[...new Set(characters)], deck=new TapPhraseDeck(alphabet);
+  return {id:id(),trial:nextTrialNumber(),index:0,total,alphabet,targets:Array.from({length:total},()=>deck.take(1)[0].prompt)};
+}
+function prepareHoming(run) {
+  return {...prepareStudySource(),runId:run.id,runTrial:run.trial,number:run.index+1,count:run.total,
+    alphabet:run.alphabet,target:run.targets[run.index],targetOrder:'shuffled-cycle',
+    response:null,responseMs:null,correct:null,startCountdownMs:0,
+    responsePolicy:'first-committed-character',sourceSessionId:(browserConv()?conv:touchLink).journal.meta.sessionId,phases:[]};
+}
+function setupHomingUI() {
+  const on=homingMode();
+  $('homingStage').hidden=!on;$('homingMetrics').hidden=!on;$('typingMetrics').hidden=on;
+  for(const name of ['prompt','promptInstruction','typingProgress','inputCaption']) $(name).hidden=on;
+  $('typing').classList.toggle('homing-input',on);
+  $('typing').ariaLabel=on?'가운데에 표시된 글자 입력':'따라 치기';
+  $('rest').hidden=on;$('finish').hidden=on;
+  if(!on && !active && !pendingStart) {homingRun=null;homingFeedback=null;}
+  renderHomingMetrics();
+}
+function renderHoming() {
+  const h=active?.homing ?? pendingStart?.homing;
+  $('homingTarget').textContent=active?.homing && phase==='typing'?active.homing.target:'·';
+  $('phraseLabel').textContent=h?`HOMING · ${h.number} / ${h.count}`:'한 글자 HOMING';
+  const previous=homingFeedback;
+  $('homingFeedback').textContent=previous?
+    `${previous.homing.number}번째 · ${previous.prompt} → ${previous.text===' '?'Space':previous.text||'미입력'} · ${previous.homing.correct===null?'중단':previous.homing.correct?'정답':'오답'}${previous.homing.responseMs===null?'':' · '+fmt(previous.homing.responseMs-previous.cueMs,0)+' ms'}`:
+    active?.homing?'영문 입력 상태에서 글자 하나를 입력하세요.':'시작을 누르면 글자가 나타납니다.';
+  renderHomingMetrics();
+}
+function startHoming() {
+  const h=active.homing;
+  homingFeedback=null;
+  studyTouchState={held:new Map(),lastSeq:-1,seeded:false};
+  conv.locked=browserTrial(active);conv.caps=false;
+  $('typing').value='';$('typing').readOnly=browserTrial(active);
+  setPhase('typing');conv.typing=browserTrial(active);
+  $('rest').disabled=true;$('finish').disabled=true;
+  logEvent('keyboard_geometry',{geometry:h.geometry,keyboard:h.keyboard,surface:h.surface});
+  renderHoming();
+  // This timestamp marks the synchronous DOM reveal, not the preceding setup
+  // or a timed countdown. Physical display scan-out is not measured here.
+  active.cueMs=time();h.phases.push({name:'typing',t:active.cueMs});
+  logEvent('homing_cue',{target:h.target,t:active.cueMs});
+  setCue('표시된 글자를 입력하세요','키보드로 손을 옮겨 입력하세요. 첫 글자를 입력하면 정답 여부와 시간이 자동 저장됩니다.','→');
+  if(!browserTrial(active)) $('typing').focus();
+}
+function homingFault(message) {
+  if(!active?.homing || phase==='fault') return;
+  active.homing.failure=message;active.homing.phases.push({name:'fault',t:time()});
+  logEvent('touch_failure',{message});conv.typing=false;
+  setPhase('fault');$('typing').disabled=true;$('rest').disabled=true;$('finish').disabled=true;
+  $('state').textContent='수집 중단';
+  setCue('수집이 중단되었습니다',message+' 중단을 눌러 현재 기록을 저장하세요.');
+  renderHoming();persist(active);
+}
+function acceptHomingText(inputType) {
+  const trial=active, h=trial?.homing;
+  if(!h || phase!=='typing' || composing || h.responseMs!==null) return;
+  const next=$('typing').value.normalize('NFC');
+  if(!next) return;
+  if(Array.from(next).length!==1 || !['insertText','insertCompositionText','insertFromComposition','compositionend'].includes(inputType)) {
+    logEvent('homing_input_rejected',{inputType,value:next});$('typing').value='';return;
+  }
+  const journal=studyLink(trial).journal;
+  if(document.hidden || (!browserTrial(trial) && !nativeStudyStatus().ok) || journal.meta.sessionId!==h.sourceSessionId || journal.integrityFault || journal.error || journal.ended) {
+    homingFault('화면 또는 키보드 연결 상태가 바뀌었습니다.');return;
+  }
+  const now=time();
+  logEvent('text_commit',{inputType,before:'',after:next,added:1,removed:0,t:now});
+  trial.text=next;h.response=next;h.responseMs=now;h.correct=next===h.target;
+  logEvent('homing_response',{target:h.target,response:next,correct:h.correct,response_ms:now-trial.cueMs,t:now});
+  finish();
+}
+function homingMetrics(trial,now,touch) {
+  const h=trial.homing, cue=trial.cueMs, end=h.responseMs ?? now;
+  const contact=cue===null?null:trial.touch?.events?.find(e=>e.type==='down' && e.t>=cue && e.t<=end && P.withinKeyboard(h.geometry,e));
+  const covered=contact && touch.touch_coverage_intervals?.some(([a,b])=>a<=cue && b>=contact.t);
+  return {homing_target:h.target,homing_response:h.response,homing_correct:h.correct,
+    homing_response_ms:cue!==null && h.responseMs!==null?h.responseMs-cue:null,
+    homing_first_touch_ms:covered && trial.touchClockIssue==null?contact.t-cue:null,
+    accuracy_pct:h.correct===null?null:h.correct?100:0,error_rate_pct:h.correct===null?null:h.correct?0:100,
+    exact_match:h.correct,wpm:null,cpm:null};
+}
+function renderHomingMetrics() {
+  if(!homingMode()) return;
+  const trial=active?.homing?active:homingFeedback;
+  const m=trial?summary(trial,trial.endMs ?? time()):null;
+  $('homingResponse').textContent=fmt(m?.homing_response_ms,0);
+  $('homingCorrect').textContent=!trial || trial.homing.correct===null?'—':trial.homing.correct?'정답':'오답';
+  $('homingFirstTouch').textContent=fmt(m?.homing_first_touch_ms,0);
+  const runId=homingRun?.id ?? trial?.homing.runId;
+  const answered=records.filter(r=>runId && r.homing?.runId===runId && r.status==='completed' && r.homing.correct!==null);
+  const correct=answered.filter(r=>r.homing.correct);
+  const average=rows=>rows.length?rows.reduce((sum,r)=>sum+r.homing.responseMs-r.cueMs,0)/rows.length:null;
+  $('homingRunAccuracy').textContent=answered.length?fmt(correct.length/answered.length*100):'—';
+  $('homingRunMean').textContent=fmt(average(correct),0);
+  $('homingRunSummary').textContent=`이번 묶음 ${answered.length} / ${homingRun?.total ?? trial?.homing.count ?? 0} 시행 완료 · 정답 ${correct.length} · 오답 ${answered.length-correct.length} · 전체 평균 ${fmt(average(answered),0)} ms`;
+}
+function finishHoming(ended,status) {
+  homingFeedback=ended;
+  if(status==='completed' && ended.metrics.touch_quality==='complete' && homingRun && homingRun.index+1<homingRun.total) {
+    homingRun.index++;
+    start();
+    if(pendingStart) {renderHoming();return;}
+    const message=$('cueText').textContent;
+    markHomingRunEnd('interrupted');
+    homingRun=null;setPhase('done');setupProtocol();renderRecords();startProblem(message);return;
+  }
+  markHomingRunEnd(status!=='completed'?'aborted':ended.homing.number===ended.homing.count?'completed':'interrupted');
+  homingRun=null;setPhase('done');setupProtocol();renderRecords();renderHoming();
+  setCue(status==='completed'?'한 글자 homing 완료':'한 글자 homing 중단',
+    status==='completed' && ended.homing.number===ended.homing.count?'설정한 시행을 모두 마쳤습니다. 요약 CSV 또는 전체 JSON으로 내보낼 수 있습니다.':
+      '현재까지의 기록을 저장했습니다. 설정과 연결 상태를 확인한 뒤 새 묶음을 시작하세요.','✓');
+}
+function markHomingRunEnd(status) {
+  if(!homingRun) return;
+  const last=records.findLast(r=>r.homing?.runId===homingRun.id);
+  if(!last) return;
+  last.homing.runStatus=status;last.homing.runEndedAt=new Date().toISOString();
+  persist(last);
+}
+// Keep the original, independently clocked samples intact. The list and summary
+// operate on runs, including runs saved by earlier versions of the page.
+function groupedRecords(source=records) {
+  const rows=[], groups=new Map();
+  for(const record of source) {
+    if(!record.homing) {rows.push(record);continue;}
+    const key=record.homing.runId || record.id;
+    if(!groups.has(key)) {
+      const group={homingGroup:true,members:[]};groups.set(key,group);rows.push(group);
+    }
+    groups.get(key).members.push(record);
+  }
+  for(const group of groups.values()) {
+    const members=group.members.sort((a,b)=>a.homing.number-b.homing.number || a.startedUnix-b.startedUnix);
+    const first=members[0], last=members.at(-1), planned=Math.max(...members.map(r=>r.homing.count||1));
+    const answered=members.filter(r=>r.status==='completed' && typeof r.homing.correct==='boolean');
+    const completeNumbers=new Set(answered.map(r=>r.homing.number));
+    const complete=Array.from({length:planned},(_,i)=>i+1).every(n=>completeNumbers.has(n));
+    const live=!!homingRun && homingRun.id===first.homing.runId;
+    const status=live?'running':last.homing.runStatus ?? (members.some(r=>r.status==='aborted')?'aborted':complete?'completed':'interrupted');
+    const samples=members.map(r=>r.metrics || summary(r));
+    const finite=values=>values.filter(Number.isFinite);
+    const sum=key=>{const values=finite(samples.map(m=>m[key]));return values.length?values.reduce((a,b)=>a+b,0):null;};
+    const mean=values=>{values=finite(values);return values.length?values.reduce((a,b)=>a+b,0)/values.length:null;};
+    const responses=answered.map(r=>r.homing.responseMs-r.cueMs);
+    const correct=answered.filter(r=>r.homing.correct);
+    const quality=samples.every(m=>m.touch_quality==='complete')?'complete':samples.some(m=>['complete','partial'].includes(m.touch_quality))?'partial':'missing';
+    Object.assign(group,{id:first.id,trial:first.homing.runTrial ?? first.trial,participant:first.participant,
+      schema:first.schema,version:first.version,sessionId:first.sessionId,protocol:'homing',condition:first.condition,
+      block:first.block,kind:first.kind,language:first.language,notes:[...new Set(members.map(r=>r.notes).filter(Boolean))].join('\n'),
+      config:first.config,timezone:first.timezone,startedAt:first.startedAt,startedUnix:first.startedUnix,
+      endedAt:live?null:last.homing.runEndedAt ?? last.endedAt,status,
+      prompt:members.map(r=>r.prompt).join(' '),text:members.map(r=>r.text).join(' '),phraseOrder:first.phraseOrder,
+      homing:{...first.homing,number:null,count:planned,target:null,response:null,correct:null,responseMs:null},
+      metrics:{homing_planned_count:planned,homing_recorded_count:members.length,homing_answered_count:answered.length,
+        homing_correct_count:correct.length,homing_error_count:answered.length-correct.length,
+        homing_unanswered_count:members.length-answered.length,accuracy_pct:answered.length?correct.length/answered.length*100:null,
+        homing_response_ms:mean(responses),homing_mean_correct_response_ms:mean(correct.map(r=>r.homing.responseMs-r.cueMs)),
+        homing_first_touch_ms:mean(samples.map(m=>m.homing_first_touch_ms)),
+        first_key_after_cue_ms:mean(samples.map(m=>m.first_key_after_cue_ms)),wpm:null,cpm:null,
+        duration_ms:sum('duration_ms'),instructed_rest_ms:sum('instructed_rest_ms'),physical_rest_ms:sum('physical_rest_ms'),
+        physical_contact_ms:sum('physical_contact_ms'),touch_quality:quality}});
+  }
+  return rows;
+}
+const recordMembers=record=>record.homingGroup?record.members:[record];
+function homingRunExport(group) {
+  return {run_id:group.homing.runId,trial:group.trial,participant:group.participant,condition:group.condition,
+    block:group.block,kind:group.kind,status:group.status,started_at:group.startedAt,ended_at:group.endedAt,
+    trial_ids:group.members.map(r=>r.id),...group.metrics};
+}
+function showHomingGroupDetail(group) {
+  const body=$('detailBody'),m=group.metrics;body.replaceChildren();
+  const title=document.createElement('p');title.className='muted-text';
+  title.textContent=`${group.participant} · ${group.trial}회차 · ${group.condition} · 한 글자 homing · ${m.homing_answered_count} / ${m.homing_planned_count} 시행 완료`;
+  body.append(title);
+  const grid=document.createElement('div');grid.className='detail-grid';
+  for(const [name,value] of [['정확도',fmt(m.accuracy_pct)+'%'],['정답 / 오답',`${m.homing_correct_count} / ${m.homing_error_count}`],
+    ['평균 입력 반응시간',fmt(m.homing_response_ms,0)+' ms'],['정답 평균 입력시간',fmt(m.homing_mean_correct_response_ms,0)+' ms'],
+    ['평균 첫 접촉 시간',fmt(m.homing_first_touch_ms,0)+' ms'],['미응답 시행',String(m.homing_unanswered_count)]]) {
+    const line=document.createElement('div'),label=document.createElement('span'),valueNode=document.createElement('b');
+    label.textContent=name;valueNode.textContent=value;line.append(label,valueNode);grid.append(line);
+  }
+  body.append(grid);
+  const hint=document.createElement('p');hint.className='muted-text';
+  hint.textContent='입력 반응시간 평균은 정답과 오답을 포함합니다. 미응답은 정확도와 입력시간 평균에서 제외합니다. 각 시행의 원자료에서 개별 측정값을 확인할 수 있습니다.';body.append(hint);
+  const scroll=document.createElement('div');scroll.className='table-scroll';
+  const table=document.createElement('table'),head=document.createElement('thead'),headers=document.createElement('tr'),tbody=document.createElement('tbody');
+  for(const label of ['시행','목표','입력','결과','입력 반응시간','첫 접촉','상세']) {
+    const cell=document.createElement('th');cell.textContent=label;headers.append(cell);
+  }
+  head.append(headers);table.append(head,tbody);
+  for(const r of group.members) {
+    const metrics=r.metrics || summary(r),row=document.createElement('tr');
+    const values=[r.homing.number,r.prompt,r.text===' '?'Space':r.text||'—',r.status==='running'?'진행 중':r.homing.correct===null?'미응답':r.homing.correct?'정답':'오답',
+      fmt(metrics.homing_response_ms,0)+' ms',fmt(metrics.homing_first_touch_ms,0)+' ms'];
+    for(const value of values) {const cell=document.createElement('td');cell.textContent=value;row.append(cell);}
+    const cell=document.createElement('td'),button=document.createElement('button');button.className='text-button';button.textContent='원자료';
+    button.onclick=()=>showDetail(r);cell.append(button);row.append(cell);tbody.append(row);
+  }
+  scroll.append(table);body.append(scroll);$('detail').showModal();
+}
 </script><script>const P=TapParagraph, conv=new ConvBoardWindow();
 const experimentPhraseDeck=new TapPhraseDeck(mackenziePhrases), paragraphPracticeDeck=new TapPhraseDeck(mackenziePhrases);
 let studyTouchState=null, studyRun=null, paragraphPracticeIndex=0;
 // The browser-only keyboard uses this panel's reported visible width. Native apps send their own calibration.
 const browserDisplayWidthMm=302;
-const integrated=()=>$('protocol').value==='paragraph';
+const integrated=()=>['paragraph','homing'].includes($('protocol').value);
+const homingMode=()=>$('protocol').value==='homing';
+const studyTask=trial=>trial?.paragraph ?? trial?.homing;
 const isConv=()=>P.conditions[$('studyCondition').value].keyboard==='ConvBoard';
 const browserConv=()=>isConv() && $('convSource').value==='browser';
-const browserTrial=trial=>trial?.paragraph?.touchSource==='browser-pointer';
+const browserTrial=trial=>studyTask(trial)?.touchSource==='browser-pointer';
 const studyLink=trial=>browserTrial(trial)?conv:touchLink;
 const legacyConditions={A:'ConvBoard',B:'ConvBoard · 필름',C:'Tapboard+',D:'Tapboard+ · Overlay'};
 function detectedKeyboard() {
@@ -1561,6 +1803,9 @@ function setupProtocol() {
   const on=integrated();
   $('typing').readOnly=false;
   $('paragraphSettings').hidden=!on;
+  $('paragraphPlanSettings').hidden=homingMode();
+  $('homingSettings').hidden=!homingMode();
+  setupHomingUI();
   for(const el of ['legacyPrompt','legacyCondition']) $(el).hidden=on;
   $('convSetup').hidden=false;$('convBrowserSetup').hidden=!browserConv();
   $('nextPrompt').hidden=on && (!!active || !!pendingStart);
@@ -1571,7 +1816,11 @@ function setupProtocol() {
     nativeHelp()):
     nativeHelp();
   renderTouchStatus();
-  if(!active && !pendingStart && !finalizing && on) {
+  if(!active && !pendingStart && !finalizing && homingMode()) {
+    if(phase!=='done') showPractice();
+    else setPhase(phase);
+    renderPrompt();
+  } else if(!active && !pendingStart && !finalizing && on) {
     $('typing').value='';$('typing').disabled=false;
     if(phase!=='done') showPractice();
     conv.typing=browserConv();
@@ -1595,7 +1844,7 @@ function requestedParagraphs() {
   return count;
 }
 function previewParagraph() {
-  if(active || pendingStart || finalizing || !integrated()) return;
+  if(active || pendingStart || finalizing || !integrated() || homingMode()) return;
   const count=$('paragraphCount').valueAsNumber;
   $('paragraphPlan').textContent=Number.isSafeInteger(count) && count>=1 && count<=100 ?
     count+'문단 · 총 '+count*3+'문장 · 매 문단 시작 버튼으로 즉시 시작 · 문장 사이 3초 휴식':'문단 수를 1~100 사이의 정수로 입력하세요.';
@@ -1609,9 +1858,8 @@ function prepareStudyRun() {
     paragraphs:Array.from({length:total},(_,i)=>entries.slice(i*3,i*3+3).map(e=>e.prompt)),
     phraseIndices:Array.from({length:total},(_,i)=>entries.slice(i*3,i*3+3).map(e=>e.sourceIndex))};
 }
-function prepareParagraph(run) {
+function prepareStudySource() {
   const code=$('studyCondition').value, c=P.conditions[code], settings=calibration();
-  const sentences=run.paragraphs[run.index];
   let g;
   if(browserConv()) {
     if(!conv.ready(settings)) throw new Error('아래 화면에서 ConvBoard 창을 전체 화면으로 여세요.');
@@ -1627,30 +1875,35 @@ function prepareParagraph(run) {
       throw new Error('키보드 앱의 화면 보정값(mm)이 없습니다. 최신 키보드 앱을 실행하고 다시 연결하세요.');
     g=P.geometry(meta.widthPx,settings.widthMm,settings.pitchMm,true,meta.pitchPx || null);
   }
-  return {...c,runId:run.id,number:run.index+1,count:run.total,phraseOrder:run.phraseOrder,
-    touchSource:browserConv()?'browser-pointer':'windows-touch',condition:code,geometry:g,home:[],phases:[],sentences:sentences.map((prompt,index)=>({
+  return {...c,touchSource:browserConv()?'browser-pointer':'windows-touch',condition:code,geometry:g};
+}
+function prepareParagraph(run) {
+  const source=prepareStudySource(), g=source.geometry, sentences=run.paragraphs[run.index];
+  return {...source,runId:run.id,number:run.index+1,count:run.total,phraseOrder:run.phraseOrder,
+    home:[],phases:[],sentences:sentences.map((prompt,index)=>({
     index,sourceIndex:run.phraseIndices[run.index][index],prompt,text:'',cueMs:null,submittedMs:null})),index:0,restMs:P.restMs,startCountdownMs:0,homeTask:'none',
     restPolicy:'timed',displayWidthPx:g.widthPx,minDurationMs:P.minDurationMs,
     minPathMm:P.minPathMm,distanceDefinition:'sum of consecutive touch sample distances'};
 }
-function prepareStart(paragraph,prompt) {
-  pendingStart={paragraph,prompt,
-    sourceSessionId:studyLink({paragraph}).journal.meta.sessionId};
+function prepareStart(task,prompt,kind='paragraph') {
+  pendingStart={[kind]:task,prompt,
+    sourceSessionId:studyLink({[kind]:task}).journal.meta.sessionId};
   composing=false;$('typing').value='';
   conv.locked=browserTrial(pendingStart);conv.typing=false;conv.caps=false;
   setPhase('waiting');
   $('paragraphSettings').hidden=true;
-  $('trialLabel').textContent=`TRIAL ${String(nextTrialNumber()).padStart(2,'0')}`;
+  $('trialLabel').textContent=`TRIAL ${String(kind==='homing'?task.runTrial:nextTrialNumber()).padStart(2,'0')}`;
   $('elapsed').textContent='00:00.0';
   for(const name of ['wpm','accuracy','latency']) $(name).textContent='—';
   for(const name of ['restMetric','idleMetric']) $(name).textContent='0.0';
   $('physicalRest').textContent='— s';
-  setCue('준비되면 시작 버튼을 눌러 주세요','피험자가 시작을 누르면 바로 문장이 나타나고 기록을 시작합니다.','▶');
+  setCue('준비되면 시작 버튼을 눌러 주세요',kind==='homing'?'시작을 누르면 가운데에 글자 하나가 나타납니다. 키보드로 손을 옮겨 그 글자를 입력하세요.':'피험자가 시작을 누르면 바로 문장이 나타나고 기록을 시작합니다.','▶');
   $('countdown').textContent='';
   renderPrompt();renderRecords();$('begin').focus();
 }
 function cancelStart(message='') {
-  pendingStart=null;studyRun=null;conv.locked=false;conv.typing=false;
+  if(pendingStart?.homing) markHomingRunEnd(message?'interrupted':'aborted');
+  pendingStart=null;studyRun=null;homingRun=null;conv.locked=false;conv.typing=false;
   composing=false;$('typing').value='';$('countdown').textContent='';
   setPhase('ready');setupProtocol();renderRecords();
   if(message) startProblem(message);
@@ -1663,13 +1916,13 @@ function startPreparedParagraph() {
   const prepared=pendingStart;
   try {
     // Recheck the keyboard at the participant's click; never record against a changed source.
-    const paragraph=prepareParagraph(studyRun), journal=studyLink(prepared).journal;
+    const task=prepared.homing?prepareHoming(homingRun):prepareParagraph(studyRun), journal=studyLink(prepared).journal;
     if(journal.meta.sessionId!==prepared.sourceSessionId || journal.integrityFault || journal.error || journal.ended)
       throw new Error('시작 대기 중 키보드 연결이 바뀌거나 끊겼습니다. 연결을 확인하고 다시 시작하세요.');
-    prepared.paragraph=paragraph;
+    prepared[prepared.homing?'homing':'paragraph']=task;
   } catch(error) {cancelStart(error.message);return;}
   pendingStart=null;
-  beginRecording(prepared.paragraph,prepared.prompt,participantStartPerf);
+  beginRecording(prepared.paragraph,prepared.prompt,participantStartPerf,prepared.homing);
 }
 function paragraphProgress(p) {return '문단 '+p.number+' / '+p.count+' · 문장 '+(p.index+1)+' / '+p.sentences.length;}
 function studyPhase(name,description) {
@@ -1721,12 +1974,13 @@ function submitSentence() {
 }
 function studyFault(message) {
   if(pendingStart) {cancelStart(message+' 준비를 취소했습니다. 연결을 확인하고 다시 시작하세요.');return;}
+  if(active?.homing) {homingFault(message);return;}
   if(!active?.paragraph || phase==='fault') return;
   logEvent('touch_failure',{message});active.paragraph.failure=message;
   studyPhase('fault',message+' 중단을 눌러 현재 기록을 저장하세요.');persist(active);
 }
 function processStudyTouch() {
-  if(!active?.paragraph || phase==='fault') return;
+  if(!studyTask(active) || phase==='fault') return;
   const touch=active.touch, gate=studyTouchState;
   if(!touch) return;
   if((browserTrial(active) && (!conv.win || conv.win.closed)) ||
@@ -1760,14 +2014,20 @@ function advanceStudyTimer(now=time()) {
   showSentence();
 }
 function convKey(label,shift,caps,type,contactId) {
-  const practicing=!active && !pendingStart && !finalizing && integrated() && browserConv();
-  if(!conv.typing || !practicing && (!active?.paragraph || phase!=='typing')) return;
+  const practicing=!active && !pendingStart && !finalizing && integrated() && !homingMode() && browserConv();
+  if(!conv.typing || !practicing && (!studyTask(active) || phase!=='typing')) return;
   if(practicing && phase==='done') showPractice();
   const plain="`1234567890-=[]\\;',./", shifted='~!@#$%^&*()_+{}|:"<>?';
   let key=label;
   if(/^[a-z]$/.test(key)) key=shift!==caps?key.toUpperCase():key;
   else if(shift && key.length===1 && plain.includes(key)) key=shifted[plain.indexOf(key)];
   if(key==='Space') key=' ';
+  if(active?.homing) {
+    const character=Array.from(key).length===1 && !['↑','↓','←','→','⏻'].includes(key);
+    logEvent(type,{key,code:label,typingKey:character,repeat:false,contactId});
+    if(type==='keydown' && character) {$('typing').value=key;commitText('insertText');}
+    return;
+  }
   const arrows=['←','→','↑','↓'];
   const edit=['Backspace','Del','Enter'].includes(key) || key.length===1 && !['↑','↓','←','→','⏻'].includes(key);
   logEvent(type,{key,code:label,typingKey:edit,repeat:false,contactId});
@@ -1807,7 +2067,7 @@ function initStudyUI() {
   $('condition').onchange=()=>{if(launcherSwitching())return;syncKeyboardCondition();setupProtocol();renderMaps();};
   $('openConv').onclick=()=>{
     if(active || pendingStart || finalizing || launcherSwitching()) return;
-    try {const s=calibration();P.geometry(1000,s.widthMm,s.pitchMm,false);conv.open(s,convKey,studyFault);conv.typing=!active && !pendingStart && !finalizing;}
+    try {const s=calibration();P.geometry(1000,s.widthMm,s.pitchMm,false);conv.open(s,convKey,studyFault);conv.typing=!homingMode() && !active && !pendingStart && !finalizing;}
     catch(e){notify(e.message);}
   };
   $('mapCondition').onchange=renderMaps;
@@ -1842,7 +2102,7 @@ function initStudyUI() {
   });
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden && pendingStart) cancelStart('실험 화면이 숨겨져 시작을 취소했습니다. 화면을 열고 다시 시작하세요.');
-    if(document.hidden && active?.paragraph) studyFault('실험 화면이 숨겨졌습니다.');
+    if(document.hidden && studyTask(active)) studyFault('실험 화면이 숨겨졌습니다.');
   });
   window.addEventListener('pagehide',()=>{if(conv.win && !conv.win.closed) conv.win.close();});
   setupProtocol();
@@ -1855,6 +2115,7 @@ const touchLink = directStudy ? new T.LocalLink(() => !!(active?.config.touchEna
 let finalizing = false, loadingRecords = true, deletingRecords = false;
 function summary(trial, now = trial.endMs ?? trial.lastSavedMs ?? 0) {
   const touch=T.summarize(trial.touch,now);
+  if(trial.homing) return {...M.summarize(trial,now),...touch,...homingMetrics(trial,now,touch)};
   if(!trial.paragraph) return {...M.summarize(trial,now),...touch};
   const sentences=P.sentenceMetrics(trial,M);
   const prompt=sentences.map(s=>s.prompt).join(' '), text=sentences.map(s=>s.text).join(' ');
@@ -1870,8 +2131,8 @@ function summary(trial, now = trial.endMs ?? trial.lastSavedMs ?? 0) {
 function captureTouch(trial, now) {
   if (!trial.config.touchEnabled) return;
   trial.touch = studyLink(trial).journal.capture(trial.startedUnix, now, trial.config.touchThresholdMs);
-  if(trial.touch && trial.paragraph) {
-    trial.touch.source=trial.paragraph.touchSource;
+  if(trial.touch && studyTask(trial)) {
+    trial.touch.source=studyTask(trial).touchSource;
     if(trial.touch.source==='browser-pointer') trial.touch.timeMapping='lower-window pointer samples mapped to the upper browser monotonic clock; same-PC UTC anchor';
   }
   if (trial.touch && trial.touchClockIssue != null) trial.touch.invalidFromMs = trial.touchClockIssue;
@@ -1888,7 +2149,7 @@ function renderTouchStatus() {
   $('displayCalibration').textContent=Number.isSafeInteger(width) && width>0 && Number.isFinite(widthMm) && widthMm>0?
     '화면 보정 폭 '+widthMm+'mm · 가로 '+width+' '+units:'키보드 연결 후 화면 보정값 자동 감지';
 }
-const VERSION = '1.10.0', SCHEMA = 'tapboard-study/v1';
+const VERSION = '1.12.0', SCHEMA = 'tapboard-study/v1';
 const phrases = {
   en: mackenziePhrases,
   ko: ['오늘은 새로운 문장을 천천히 입력합니다.','키보드 위에 손을 편안하게 올려놓으세요.','작은 변화가 더 나은 경험을 만듭니다.','창문 너머로 따뜻한 햇살이 들어옵니다.','잠시 쉬었다가 다음 문장을 입력하세요.','정확하고 편안하게 타이핑하는 연습을 합니다.','책상 위에 놓인 노트를 펼쳐 보았습니다.','한 걸음씩 나아가면 목표에 도착합니다.']
@@ -1899,7 +2160,7 @@ const singlePhraseDeck=()=>singlePhraseDecks[$('language').value];
 let composing = false, db = null, saveQueue = Promise.resolve(), renderedAt = 0, storageBroken = false;
 const selectedRecords = new Set();
 let pendingDeleteIds = [];
-const nextTrialNumber = () => records.reduce((max,r)=>Math.max(max,Number(r.trial)||0),0)+1;
+const nextTrialNumber = () => groupedRecords().reduce((max,r)=>Math.max(max,Number(r.trial)||0),0)+1;
 const fmt = (n, digits=1) => n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits});
 const time = () => Math.round((performance.now()-origin)*1000)/1000;
 const promptText = () => integrated()?paragraphPractice().prompt:$('language').value==='custom' ? $('customPrompt').value : singlePhraseDeck().peek(1)[0].prompt;
@@ -1950,6 +2211,7 @@ function loadDB() {
   });
 }
 function renderPrompt() {
+  if(homingMode()) {renderHoming();return;}
   const paragraph=active?.paragraph ?? pendingStart?.paragraph;
   const visiblePrompt=pendingStart || paragraph && phase!=='typing'?'':active?.prompt ?? promptText();
   const target = M.chars(visiblePrompt), typed = M.chars($('typing').value);
@@ -1979,10 +2241,11 @@ function setPhase(next) {
   for (const name of ['connectTouch','touchEnabled','touchThreshold']) $(name).disabled=locked;
   $('settings').disabled=locked; $('start').disabled=locked||launcherBlocksStart(); $('nextPrompt').disabled=locked;
   $('start').hidden=running; $('begin').hidden=!running; $('begin').disabled=next!=='waiting'||finalizing;
-  $('nextPrompt').hidden=integrated() && running;
+  $('nextPrompt').hidden=homingMode() || integrated() && running;
   $('rest').disabled=!['typing','rest'].includes(next); $('finish').disabled=!['typing','rest'].includes(next); $('abort').disabled=!running;
   $('rest').textContent=next==='rest'?'▶ 입력 재개':'Ⅱ 레스팅';
-  $('typing').disabled=finalizing || deletingRecords || launcherSwitching() || next==='waiting' || next==='rest';
+  $('typing').disabled=finalizing || deletingRecords || launcherSwitching() || next==='waiting' || next==='rest' || homingMode() && (!active || next!=='typing');
+  if(homingMode()) {$('rest').disabled=true;$('finish').disabled=true;}
   $('recordingDot').classList.toggle('live-dot',!!active);
   $('recordingStatus').textContent=next==='waiting'?(active?'이벤트 기록 중 · 피험자의 시작을 기다리고 있습니다':'피험자의 시작을 기다리고 있습니다'):active?'이 회차의 이벤트를 기록하고 있습니다':storageBroken?'저장 실패 · 파일로 내보내세요':'기록 대기 중';
   $('start').innerHTML=next==='done'?'<span>●</span> 다음 회차 로깅':'<span>●</span> 로깅 시작';
@@ -1992,13 +2255,14 @@ function setPhase(next) {
 function showPractice() {
   setPhase('ready');
   $('typing').readOnly=false;
-  conv.typing=integrated() && browserConv();
+  conv.typing=integrated() && !homingMode() && browserConv();
   setCue('바로 타이핑하세요','기본 문장 세트에서는 Enter로 다음 문장으로 넘어갑니다. 문장을 정확히 다 치면 스페이스바로도 넘어갈 수 있습니다.');
   $('trialLabel').textContent=`TRIAL ${String(nextTrialNumber()).padStart(2,'0')}`;
   for (const name of ['wpm','accuracy','latency']) $(name).textContent='—';
   for (const name of ['restMetric','idleMetric']) $(name).textContent='0.0';
   $('physicalRest').textContent='— s';
   $('elapsed').textContent='00:00.0';
+  if(homingMode()) setCue('한 글자 homing','로깅 시작 후 준비되면 시작을 누르세요. 글자 하나를 입력하면 자동 저장하며, 매 시행마다 시작을 다시 누릅니다.');
 }
 function resetPracticeText() {
   if (phase==='done') showPractice();
@@ -2013,38 +2277,47 @@ function startProblem(message) {
 function start() {
   if (active || pendingStart || finalizing || loadingRecords || deletingRecords || launcherBlocksStart()) return;
   syncKeyboardCondition();
-  let paragraph=null, run=null;
-  if(integrated()) {
+  let paragraph=null, run=null, homing=null, nextHomingRun=null;
+  if(homingMode()) {
+    try {nextHomingRun=homingRun || prepareHomingRun();homing=prepareHoming(nextHomingRun);} catch(error) {startProblem(error.message);return;}
+  } else if(integrated()) {
     try {run=studyRun || prepareStudyRun();paragraph=prepareParagraph(run);} catch(error) {startProblem(error.message);return;}
   }
-  if (!paragraph && $('touchEnabled').checked && (!$('touchThreshold').reportValidity() || !touchLink.status().ok)) {startProblem('자동 측정을 사용하려면 실행 중인 키보드 앱에 먼저 연결하세요.');return;}
+  if (!paragraph && !homing && $('touchEnabled').checked && (!$('touchThreshold').reportValidity() || !touchLink.status().ok)) {startProblem('자동 측정을 사용하려면 실행 중인 키보드 앱에 먼저 연결하세요.');return;}
   const fields=['participant','block','idleSeconds'];
   for (const name of fields) {
     if (!$(name).reportValidity()) return;
   }
   if (!$('participant').value.trim()) {notify('참가자 ID를 입력하세요.');$('participant').focus();return;}
-  const prompt=paragraph?paragraph.sentences[0].prompt:promptText().normalize('NFC');
+  const prompt=homing?homing.target:paragraph?paragraph.sentences[0].prompt:promptText().normalize('NFC');
   if (!prompt.trim()) {notify('입력할 문장을 먼저 작성하세요.');return;}
   studyRun=run;
   $('notice').hidden=true;
+  if(homing) {
+    if(!homingRun) homingFeedback=null;
+    homingRun=nextHomingRun;prepareStart(homing,prompt,'homing');return;
+  }
   if(paragraph) {prepareStart(paragraph,prompt);return;}
   beginRecording(paragraph,prompt);
 }
-function beginRecording(paragraph,prompt,participantStart=null) {
-  const selection=!paragraph && $('language').value!=='custom'?singlePhraseDeck().take(1)[0]:null;
+function beginRecording(paragraph,prompt,participantStart=null,homing=null) {
+  const task=paragraph ?? homing;
+  const selection=!task && $('language').value!=='custom'?singlePhraseDeck().take(1)[0]:null;
   origin=participantStart ?? performance.now();renderedAt=0;composing=false;$('typing').value='';$('countdown').textContent='';
-  active={schema:SCHEMA,version:VERSION,id:id(),sessionId:sessionId,trial:nextTrialNumber(),
-    participant:$('participant').value.trim(),condition:paragraph?.condition ?? $('condition').value,block:Number($('block').value),
-    kind:$('trialKind').value,language:paragraph?'en':$('language').value,...(paragraph?{paragraph}:{}),
-    promptIndex:selection?.sourceIndex ?? null,phraseOrder:paragraph?.phraseOrder ?? (selection?'shuffled-cycle':'custom'),prompt,
-    notes:$('notes').value,config:{restMs:0,idleMs:Number($('idleSeconds').value)*1000,touchEnabled:!!paragraph || $('touchEnabled').checked,touchThresholdMs:Number($('touchThreshold').value)},
+  active={schema:SCHEMA,version:VERSION,id:id(),sessionId:sessionId,trial:homing?.runTrial ?? nextTrialNumber(),
+    participant:$('participant').value.trim(),condition:task?.condition ?? $('condition').value,block:Number($('block').value),
+    protocol:homing?'homing':paragraph?'paragraph':'single',
+    kind:$('trialKind').value,language:task?'en':$('language').value,...(paragraph?{paragraph}:{}),...(homing?{homing}:{}),
+    promptIndex:selection?.sourceIndex ?? null,phraseOrder:task?.phraseOrder ?? homing?.targetOrder ?? (selection?'shuffled-cycle':'custom'),prompt,
+    notes:$('notes').value,config:{restMs:0,idleMs:Number($('idleSeconds').value)*1000,touchEnabled:!!task || $('touchEnabled').checked,touchThresholdMs:Number($('touchThreshold').value)},
     startedUnix:Date.now()-time(),startedAt:new Date().toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
     environment:{userAgent:navigator.userAgent,viewport:{width:innerWidth,height:innerHeight},screen:{width:screen.width,height:screen.height},devicePixelRatio:devicePixelRatio},
     status:'running',text:'',events:[],rests:[],participantStartMs:participantStart===null?null:Math.round((participantStart-origin)*1000)/1000,cueMs:null,lastSavedMs:0};
   // Paragraph recording is anchored to the participant's Start click, with no preparation delay.
   if(active.participantStartMs!==null) logEvent('participant_start',{t:active.participantStartMs,utc:new Date(active.startedUnix+active.participantStartMs).toISOString()});
   logEvent('trial_start');$('trialLabel').textContent=`TRIAL ${String(active.trial).padStart(2,'0')}`;
-  if(paragraph) startParagraph();
+  if(homing) startHoming();
+  else if(paragraph) startParagraph();
   else {
     setPhase('waiting');setCue('준비되면 시작 버튼을 눌러 주세요','피험자가 시작을 누르면 대기 없이 바로 문장을 입력할 수 있습니다.','▶');
     $('begin').focus();
@@ -2078,6 +2351,7 @@ function toggleRest() {
 }
 function commitText(inputType='') {
   if (!active || phase!=='typing' || composing) return;
+  if(active.homing) {acceptHomingText(inputType);return;}
   const next=$('typing').value.normalize('NFC');
   if (next!==active.text) {
     const d=M.delta(active.text,next);
@@ -2089,7 +2363,11 @@ async function finish(status='completed') {
   if(pendingStart) {cancelStart();return;}
   if (!active) return;
   if (composing) {notify('한글 조합을 확정한 뒤 회차를 완료하세요.');$('typing').focus();return;}
-  commitText();
+  if(active.homing && status==='completed' && active.homing.responseMs===null) return;
+  if(!active.homing) commitText();
+  if(active.homing) {
+    active.homing.phases.push({name:'end',t:time()});conv.locked=false;conv.typing=false;
+  }
   if(active.paragraph) {
     const p=active.paragraph;
     p.phases.push({name:'end',t:time(),sentence:p.index});
@@ -2103,6 +2381,7 @@ async function finish(status='completed') {
   ended.endMs=now;ended.endedAt=new Date(ended.startedUnix+now).toISOString();ended.lastSavedMs=now;ended.status=status;ended.metrics=summary(ended);
   captureTouch(ended,now);
   records.push(ended);active=null;finalizing=true;
+  if(ended.homing) {homingFeedback=ended;renderPrompt();}
   setPhase('done');$('countdown').textContent='';
   setCue(status==='completed'?'회차가 완료되었습니다':'중단한 회차도 보관합니다','데이터를 저장하고 있습니다.','✓');
   renderMetrics(ended,now);renderRecords();
@@ -2121,6 +2400,10 @@ async function finish(status='completed') {
     captureTouch(ended,now);
   }
   ended.metrics=summary(ended);await persist(ended);finalizing=false;
+  if(ended.homing) {
+    if(ended.metrics.touch_quality!=='complete')notify('터치 로그가 일부 구간을 덮지 못해 다음 시행을 멈췄습니다. 입력 반응시간과 터치 측정 품질은 회차 상세에서 확인하세요.');
+    finishHoming(ended,status);return;
+  }
   if(ended.paragraph && status==='completed' && ended.metrics.touch_quality==='complete' && studyRun && studyRun.index+1<studyRun.total) {
     studyRun.index++;
     start();
@@ -2150,6 +2433,7 @@ function renderMetrics(trial,now) {
   $('restMetric').textContent=fmt(m.instructed_rest_ms/1000);$('idleMetric').textContent=fmt(m.idle_ms/1000);
   $('physicalRest').textContent=m.physical_rest_ms==null?'— s':`${fmt(m.physical_rest_ms/1000)} s${m.touch_quality==='partial'?' · 일부 구간':''}`;
   renderElapsed(m.task_duration_ms ?? 0);
+  if(trial.homing) renderHomingMetrics();
 }
 function renderElapsed(elapsed) {
   $('elapsed').textContent=`${String(Math.floor(elapsed/60000)).padStart(2,'0')}:${(elapsed%60000/1000).toFixed(1).padStart(4,'0')}`;
@@ -2159,21 +2443,22 @@ function recordManagementLocked() {
 }
 function visibleRecords() {
   const query=$('recordSearch').value.trim().toLocaleLowerCase();
-  const condition=$('recordCondition').value, status=$('recordStatus').value;
-  return records.filter(r=>(!query || `${r.participant} ${r.notes||''}`.toLocaleLowerCase().includes(query)) &&
-    (!condition || (condition==='single'?!r.paragraph:r.paragraph && r.condition===condition)) && (!status || r.status===status));
+  const condition=$('recordCondition').value, status=$('recordStatus').value, protocol=$('recordProtocol').value;
+  return groupedRecords().filter(r=>(!query || `${r.participant} ${r.notes||''}`.toLocaleLowerCase().includes(query)) &&
+    (!condition || (condition==='single'?!studyTask(r):studyTask(r) && r.condition===condition)) &&
+    (!protocol || protocol===(r.homing?'homing':r.paragraph?'paragraph':'single')) && (!status || r.status===status));
 }
 function renderRecordControls() {
   const visible=visibleRecords(), selected=visible.filter(r=>selectedRecords.has(r.id)).length;
   const locked=recordManagementLocked();
-  $('recordSelection').textContent=`전체 ${records.length}개 · 표시 ${visible.length}개 · 선택 ${selected}개`;
+  $('recordSelection').textContent=`전체 ${groupedRecords().length}개 · 표시 ${visible.length}개 · 선택 ${selected}개`;
   $('selectRecords').checked=visible.length>0 && selected===visible.length;
   $('selectRecords').indeterminate=selected>0 && selected<visible.length;
   $('selectRecords').disabled=deletingRecords || !visible.length;
   $('exportSelected').disabled=deletingRecords || !selected;
   $('deleteSelected').disabled=locked || !selected;
   $('deleteAll').disabled=locked || !records.length;
-  for(const name of ['recordSearch','recordCondition','recordStatus']) $(name).disabled=deletingRecords;
+  for(const name of ['recordSearch','recordCondition','recordStatus','recordProtocol']) $(name).disabled=deletingRecords;
   for(const row of $('records').children) {
     row.recordCheck.disabled=deletingRecords;
     row.recordCheck.checked=selectedRecords.has(row.recordId);
@@ -2182,12 +2467,12 @@ function renderRecordControls() {
 }
 function requestRecordDeletion(ids,all=false) {
   if(recordManagementLocked()) return;
-  const existing=new Set(records.map(r=>r.id));
-  pendingDeleteIds=[...new Set(ids)].filter(id=>existing.has(id));
+  const requested=new Set(ids),targets=groupedRecords().filter(r=>recordMembers(r).some(member=>requested.has(member.id)));
+  pendingDeleteIds=targets.flatMap(r=>recordMembers(r).map(member=>member.id));
   if(!pendingDeleteIds.length) return;
-  const targets=records.filter(r=>pendingDeleteIds.includes(r.id));
   const description=targets.length===1?`${targets[0].participant} · ${targets[0].trial}회차`:`${targets.length}개 회차`;
-  $('deleteRecordsMessage').textContent=`${all?'검색 조건과 관계없이 현재 주소의 전체 기록 ':''}${description}를 삭제하시겠습니까?${db?'':' 현재 메모리에 있는 기록을 삭제합니다.'}`;
+  const homing=targets.filter(r=>r.homingGroup).reduce((n,r)=>n+r.members.length,0);
+  $('deleteRecordsMessage').textContent=`${all?'검색 조건과 관계없이 현재 주소의 전체 기록 ':''}${description}를 삭제하시겠습니까?${homing?' 해당 homing 회차의 '+homing+'개 시행이 함께 삭제됩니다.':''}${db?'':' 현재 메모리에 있는 기록을 삭제합니다.'}`;
   $('deleteRecordsError').hidden=true;
   $('deleteRecordsDialog').showModal();$('cancelDeleteRecords').focus();
 }
@@ -2209,8 +2494,9 @@ async function confirmRecordDeletion() {
   saveQueue=operation.catch(()=>{});
   try {
     await operation;
-    const count=records.filter(r=>ids.has(r.id)).length;
+    const count=groupedRecords().filter(r=>ids.has(r.id)).length;
     records=records.filter(r=>!ids.has(r.id));
+    if(homingFeedback && ids.has(homingFeedback.id)) homingFeedback=null;
     for(const id of ids) selectedRecords.delete(id);
     pendingDeleteIds=[];$('deleteRecordsDialog').close();$('detail').close();
     notify(`${count}개 기록을 삭제했습니다.`);
@@ -2225,7 +2511,7 @@ async function confirmRecordDeletion() {
 }
 function renderRecords() {
   renderMaps();
-  $('records').replaceChildren();$('recordCount').textContent=records.length;$('empty').hidden=!!records.length;
+  $('records').replaceChildren();$('recordCount').textContent=groupedRecords().length;$('empty').hidden=!!records.length;
   const visible=visibleRecords();
   $('noRecordMatches').hidden=!records.length || !!visible.length;
   for (const r of [...visible].reverse()) {
@@ -2236,8 +2522,8 @@ function renderRecords() {
     checkCell.append(check);row.append(checkCell);row.recordCheck=check;row.recordId=r.id;
     const date=new Date(r.startedAt || r.startedUnix);
     const dateText=Number.isFinite(date.getTime())?date.toLocaleString('ko-KR',{hour12:false}):'—';
-    const values=[`${String(r.trial).padStart(2,'0')} / ${r.participant}`,dateText,`${r.condition} · B${r.block}`,`${r.kind==='practice'?'연습 · ':''}${({completed:'완료',aborted:'중단',interrupted:'복구 / 불완전'})[r.status]||r.status}`,fmt(m.wpm),fmt(m.accuracy_pct)+'%',fmt(m.first_key_after_cue_ms,0)+' ms',fmt(m.instructed_rest_ms/1000)+' s',m.physical_rest_ms==null?'—':fmt(m.physical_rest_ms/1000)+' s'+(m.touch_quality==='partial'?' (일부)':'')];
-    values.forEach((value,i)=>{const cell=document.createElement('td');cell.textContent=value;if(i>3)cell.className='numeric';row.append(cell);});
+    const values=[`${String(r.trial).padStart(2,'0')} / ${r.participant}`,dateText,`${r.condition} · B${r.block}`,r.homingGroup?`한 글자 homing · ${m.homing_answered_count} / ${m.homing_planned_count} 시행`:r.homing?`한 글자 homing · ${r.prompt} → ${r.text||'—'}`:r.paragraph?'문단 입력':'단일 문장',`${r.kind==='practice'?'연습 · ':''}${({running:'진행 중',completed:'완료',aborted:'중단',interrupted:'복구 / 불완전'})[r.status]||r.status}`,fmt(m.wpm),fmt(m.accuracy_pct)+'%',r.homing?fmt(m.homing_response_ms,0)+(r.homingGroup?' ms · 평균':' ms'):'—',fmt(m.first_key_after_cue_ms,0)+' ms',fmt(m.instructed_rest_ms/1000)+' s',m.physical_rest_ms==null?'—':fmt(m.physical_rest_ms/1000)+' s'+(m.touch_quality==='partial'?' (일부)':'')];
+    values.forEach((value,i)=>{const cell=document.createElement('td');cell.textContent=value;if(i>4)cell.className='numeric';row.append(cell);});
     const cell=document.createElement('td'),actions=document.createElement('div'),button=document.createElement('button'),remove=document.createElement('button');
     actions.className='record-actions';button.className='text-button';button.textContent='보기 ↗';button.onclick=()=>showDetail(r);
     remove.className='text-button delete-record';remove.textContent='삭제';remove.ariaLabel=`${r.participant} ${r.trial}회차 삭제`;remove.onclick=()=>requestRecordDeletion([r.id]);
@@ -2245,10 +2531,20 @@ function renderRecords() {
   }
   for (const name of ['exportSummary','exportEvents','exportAll']) $(name).disabled=!records.length&&!active;
   renderRecordControls();
+  renderHomingMetrics();
 }
 function showDetail(r) {
+  if(r.homingGroup) {showHomingGroupDetail(r);return;}
   const m=r.metrics || summary(r),body=$('detailBody');body.replaceChildren();
   const title=document.createElement('p');title.className='muted-text';title.textContent=`${r.participant} · ${r.condition} · ${r.startedAt} · ${r.kind} · ${r.status}`;body.append(title);
+  if(r.homing) {
+    const back=document.createElement('button');back.className='text-button';back.textContent='← 회차 전체 보기';
+    back.onclick=()=>{const group=groupedRecords().find(g=>g.homingGroup && g.members.some(member=>member.id===r.id));if(group)showDetail(group);};body.append(back);
+    const info=document.createElement('p');
+    info.textContent=`한 글자 homing · ${r.homing.number} / ${r.homing.count} · ${r.homing.correct===null?'미응답':r.homing.correct?'정답':'오답'} · 입력 반응시간 ${fmt(m.homing_response_ms,0)} ms · 첫 키보드 접촉 ${fmt(m.homing_first_touch_ms,0)} ms`;
+    body.append(info);
+    if(r.homing.failure) {const failure=document.createElement('p');failure.textContent='수집 중단: '+r.homing.failure;body.append(failure);}
+  }
   const grid=document.createElement('div');grid.className='detail-grid';
   const specs=[['실측 레스팅 (ms)',m.physical_rest_ms],['손가락별 레스팅 합계 (ms)',m.physical_rest_finger_ms],['실측 접촉 시간 (ms)',m.physical_contact_ms],['터치 측정 범위 (%)',m.touch_coverage_pct],['터치 기록 품질',m.touch_quality||'not_connected'],['접촉 수',m.touch_contact_count],['레스팅 기준 (ms)',m.touch_threshold_ms],['WPM',m.wpm],['CPM',m.cpm],['정확도 (%)',m.accuracy_pct],['편집 거리',m.edit_distance],['총 기록 시간 (ms)',m.duration_ms],['시작 버튼 시점 (ms)',m.participant_start_ms],['시작 버튼 이후 경과 (ms)',m.task_duration_ms],['첫 키 / 시작 버튼 (ms)',m.first_key_after_participant_start_ms],['첫 문자 → 마지막 편집 (ms)',m.transcription_ms],['첫 키 / 입력 신호 (ms)',m.first_key_after_cue_ms],['첫 문자 / 입력 신호 (ms)',m.first_text_after_cue_ms],['첫 키 / 기록 시작 (ms)',m.first_key_from_start_ms],['지시된 레스팅 (ms)',m.instructed_rest_ms],['무입력 시간 (ms)',m.idle_ms],['무입력 구간 수',m.idle_count],['평균 키 간 간격 (ms)',m.mean_iki_ms],['평균 키 누름 시간 (ms)',m.mean_key_dwell_ms],['KSPC',m.kspc],['입력 키 이벤트 수',m.keydown_count],['Backspace / Delete',`${m.backspace_count} / ${m.delete_count}`],['삽입 / 삭제 문자',`${m.inserted_characters} / ${m.removed_characters}`],['포커스 이탈',m.focus_loss_count],['탭 숨김 (ms)',m.hidden_ms],['한글 조합 횟수',m.composition_count],['이벤트 수',r.events.length]];
   for(const [label,value] of specs){const line=document.createElement('div'),name=document.createElement('span'),val=document.createElement('b');name.textContent=label;val.textContent=typeof value==='string'?value:fmt(value);line.append(name,val);grid.append(line);}body.append(grid);
@@ -2274,15 +2570,15 @@ function download(name,content,mime) {
 }
 function exportData(kind,chosen=null) {
   if(active) logEvent('export',{kind});
-  const all=chosen?JSON.parse(JSON.stringify(chosen)):snapshotRecords(),stamp=new Date().toISOString().replace(/[:.]/g,'-');
+  const all=chosen?JSON.parse(JSON.stringify(chosen.flatMap(recordMembers))):snapshotRecords(),stamp=new Date().toISOString().replace(/[:.]/g,'-');
   if(!all.length){notify('내보낼 기록이 없습니다.');return;}
-  if(kind==='json')return download(`tapboard-${stamp}.json`,JSON.stringify({schema:SCHEMA,version:VERSION,exportedAt:new Date().toISOString(),definitions:{phraseSelection:'built-in phrase sets use shuffled cycles without replacement until exhausted; paragraph experiment and practice decks are separate; single-mode logging uses its currently displayed practice phrase; page reload starts new shuffles; paragraph sentence sourceIndex and single promptIndex are zero-based indices into the original phrase set; custom prompts are unchanged',paragraph:'keyboard geometry in source pixels; three sentences per paragraph; participant Start click before every paragraph immediately starts recording and the first typing cue; waiting before the click is excluded from recording duration and touch capture; startCountdownMs is 0 for new records; no home-key acquisition; automatic 3000 ms recorded rests between sentences; legacy records retain their original preparation, home-key and rest policies; completed strokes starting inside the recorded keyboard bounds and entirely within a typing phase, with duration >400 ms and cumulative length >1.9 mm; historical bounds fall back to stored key rectangles; admitted full paths are retained in exports, while maps show only portions inside the keyboard; paragraph WPM pooled over individual sentence editing intervals',physicalRest:'new keyboard sources admit contacts by down position inside the visible keyboard rectangle and retain the complete gesture; recordingBounds/recordingPolicy identify the scope; union of sustained TAPPER/BLANK contacts after threshold, clipped to trial and heartbeat-covered intervals; modifier/repeating keys excluded; incomplete coverage explicitly marked',touchClock:'same-PC UTC anchors, monotonic elapsed time; native and browser clock jumps over 50ms flagged; 250ms polling affects display only',rest:'instructed intervals; not physical contact detection',wpm:'max(0,NFC character count - 1) / 5 / minutes(first insertion to last committed edit); rests included',accuracy:'100 * (1 - Levenshtein(target, text) / max(length(target), length(text)))',idle:'full typing-key gaps >= threshold, excluding instructed rest intervals',timestamps:'monotonic milliseconds from recording start; UTC anchored to recording start; new paragraph participant_start is zero; historical preparation records may have negative participant_start',participantStart:'participant_start_ms marks the Start click; task_duration_ms and first_key_after_participant_start_ms exclude waiting before the click; new paragraph participant_start_ms is zero and has no preparation delay; historical records preserve their original preparation and negative participant_start_ms; null if not started or unavailable in older records',ime:'composition snapshots retained; text commits counted after composition',storage:'local browser; active checkpoints approximately every 1 second'},trials:all.map(r=>r.paragraph?{...r,sentenceMetrics:P.sentenceMetrics(r,M),explorationStrokes:P.strokeSummary(r)}:r)},null,2),'application/json');
-  const rows=kind==='summary'?all.map(r=>{
+  if(kind==='json')return download(`tapboard-${stamp}.json`,JSON.stringify({schema:SCHEMA,version:VERSION,exportedAt:new Date().toISOString(),definitions:{homingGrouping:'records and summary CSV group homing samples by runId; one logging start is one displayed trial; run accuracy is correct/completed responses; homing_response_ms in run summaries is the mean across correct and incorrect responses; unresponded samples are excluded; duration and rest values sum recorded sample intervals, excluding between-sample waits; raw trials and their local time origins remain intact; homingRuns links grouped summaries to raw trial_ids; earlier records group by their existing runId without rewriting raw data',homing:'one lowercase a-z target per trial; shuffled cycles over configured unique letters; participant Start reveals the target without countdown; cue_ms is the synchronous DOM reveal timestamp (physical display scan-out is not measured); first committed character ends the trial including wrong answers; case-sensitive correctness, unresponded trials have null accuracy; homing_response_ms is responseMs minus cueMs, including hand travel, search and character entry; native input timing follows app emission, browser ConvBoard follows pointerdown; homing_first_touch_ms is the first new down inside keyboard bounds after cue with continuous touch coverage, not proof of F/J acquisition; waiting before Start is excluded; run accuracy is correct/completed and correct-response mean excludes errors; raw touch retained; source failures stop progression',phraseSelection:'built-in phrase sets use shuffled cycles without replacement until exhausted; paragraph experiment and practice decks are separate; single-mode logging uses its currently displayed practice phrase; page reload starts new shuffles; paragraph sentence sourceIndex and single promptIndex are zero-based indices into the original phrase set; custom prompts are unchanged',paragraph:'keyboard geometry in source pixels; three sentences per paragraph; participant Start click before every paragraph immediately starts recording and the first typing cue; waiting before the click is excluded from recording duration and touch capture; startCountdownMs is 0 for new records; no home-key acquisition; automatic 3000 ms recorded rests between sentences; legacy records retain their original preparation, home-key and rest policies; completed strokes starting inside the recorded keyboard bounds and entirely within a typing phase, with duration >400 ms and cumulative length >1.9 mm; historical bounds fall back to stored key rectangles; admitted full paths are retained in exports, while maps show only portions inside the keyboard; paragraph WPM pooled over individual sentence editing intervals',physicalRest:'new keyboard sources admit contacts by down position inside the visible keyboard rectangle and retain the complete gesture; recordingBounds/recordingPolicy identify the scope; union of sustained TAPPER/BLANK contacts after threshold, clipped to trial and heartbeat-covered intervals; modifier/repeating keys excluded; incomplete coverage explicitly marked',touchClock:'same-PC UTC anchors, monotonic elapsed time; native and browser clock jumps over 50ms flagged; 250ms polling affects display only',rest:'instructed intervals; not physical contact detection',wpm:'max(0,NFC character count - 1) / 5 / minutes(first insertion to last committed edit); rests included',accuracy:'100 * (1 - Levenshtein(target, text) / max(length(target), length(text)))',idle:'full typing-key gaps >= threshold, excluding instructed rest intervals',timestamps:'monotonic milliseconds from recording start; UTC anchored to recording start; new paragraph participant_start is zero; historical preparation records may have negative participant_start',participantStart:'participant_start_ms marks the Start click; task_duration_ms and first_key_after_participant_start_ms exclude waiting before the click; new paragraph participant_start_ms is zero and has no preparation delay; historical records preserve their original preparation and negative participant_start_ms; null if not started or unavailable in older records',ime:'composition snapshots retained; text commits counted after composition',storage:'local browser; active checkpoints approximately every 1 second'},homingRuns:groupedRecords(all).filter(r=>r.homingGroup).map(homingRunExport),trials:all.map(r=>r.paragraph?{...r,sentenceMetrics:P.sentenceMetrics(r,M),explorationStrokes:P.strokeSummary(r)}:r)},null,2),'application/json');
+  const rows=kind==='summary'?groupedRecords(all).map(r=>{
     const {idle_intervals,physical_rest_intervals,touch_coverage_intervals,touch_issues,...metrics}=r.metrics||summary(r);
-    return {schema:r.schema,trial_id:r.id,session_id:r.sessionId,participant:r.participant,condition:r.condition,keyboard:r.paragraph?.keyboard,surface:r.paragraph?.surface,run_id:r.paragraph?.runId,paragraph_number:r.paragraph?.number,paragraph_count:r.paragraph?.count,block:r.block,trial:r.trial,kind:r.kind,status:r.status,language:r.language,phrase_order:r.phraseOrder ?? r.paragraph?.phraseOrder,prompt_index:r.promptIndex,started_at:r.startedAt,ended_at:r.endedAt,timezone:r.timezone,prompt:r.prompt,transcription:r.text,notes:r.notes,idle_threshold_ms:r.config.idleMs,baseline_rest_ms:r.config.restMs,...metrics,...(r.paragraph?{home_left_target_mm:r.paragraph.home[0]?.deviationMm,
+    return {schema:r.schema,trial_id:r.id,session_id:r.sessionId,participant:r.participant,condition:r.condition,protocol:r.homing?'homing':r.paragraph?'paragraph':'single',keyboard:studyTask(r)?.keyboard,surface:studyTask(r)?.surface,run_id:studyTask(r)?.runId,homing_number:r.homing?.number,homing_count:r.homing?.count,paragraph_number:r.paragraph?.number,paragraph_count:r.paragraph?.count,block:r.block,trial:r.trial,kind:r.kind,status:r.status,language:r.language,phrase_order:r.phraseOrder ?? r.paragraph?.phraseOrder,prompt_index:r.promptIndex,started_at:r.startedAt,ended_at:r.endedAt,timezone:r.timezone,prompt:r.prompt,transcription:r.text,notes:r.notes,idle_threshold_ms:r.config.idleMs,baseline_rest_ms:r.config.restMs,...metrics,...(r.paragraph?{home_left_target_mm:r.paragraph.home[0]?.deviationMm,
       home_right_target_mm:r.paragraph.home[1]?.deviationMm,
       stroke_count:r.metrics?.touch_quality==='complete'?P.strokes(r).length:null}:{}),touch_issues};
-  }):all.flatMap(r=>[...r.events.map(e=>({...e,source:'browser'})),...(r.touch?.seed||[]).map(e=>({...e,type:'seed_contact',source:'touch'})),...(r.touch?.events||[]).map(e=>({...e,...(r.paragraph?{phase:P.phaseAt(r.paragraph.phases,e.t).name,sentence:P.phaseAt(r.paragraph.phases,e.t).sentence}:{}),source:'touch'}))].sort((a,b)=>a.t-b.t).map(e=>({trial_id:r.id,participant:r.participant,condition:r.condition,keyboard:r.paragraph?.keyboard,surface:r.paragraph?.surface,run_id:r.paragraph?.runId,paragraph_number:r.paragraph?.number,paragraph_count:r.paragraph?.count,block:r.block,trial:r.trial,kind:r.kind,status:r.status,...e})));
+  }):all.flatMap(r=>[...r.events.map(e=>({...e,source:'browser'})),...(r.touch?.seed||[]).map(e=>({...e,type:'seed_contact',source:'touch'})),...(r.touch?.events||[]).map(e=>({...e,...(r.paragraph?{phase:P.phaseAt(r.paragraph.phases,e.t).name,sentence:P.phaseAt(r.paragraph.phases,e.t).sentence}:{}),source:'touch'}))].sort((a,b)=>a.t-b.t).map(e=>({trial_id:r.id,participant:r.participant,condition:r.condition,protocol:r.homing?'homing':r.paragraph?'paragraph':'single',keyboard:studyTask(r)?.keyboard,surface:studyTask(r)?.surface,run_id:studyTask(r)?.runId,homing_number:r.homing?.number,homing_count:r.homing?.count,paragraph_number:r.paragraph?.number,paragraph_count:r.paragraph?.count,block:r.block,trial:r.trial,kind:r.kind,status:r.status,...e})));
   download(`tapboard-${kind}-${stamp}.csv`,M.csv(rows),'text/csv;charset=utf-8');
 }
 const sessionId=id();
@@ -2301,12 +2597,12 @@ setInterval(async()=>{
   if(active?.config.touchEnabled){
     if(Math.abs(Date.now()-(active.startedUnix+time()))>50 && active.touchClockIssue==null){active.touchClockIssue=time();logEvent('browser_clock_changed');notify('PC 시계 변경을 감지했습니다. 터치 시간 비교가 불완전하므로 앱과 페이지를 다시 시작하세요.');}
     captureTouch(active,time());
-    if(active.paragraph)processStudyTouch();
+    if(studyTask(active))processStudyTouch();
   }
 },250);
 $('start').onclick=start;$('begin').onclick=begin;$('rest').onclick=toggleRest;$('finish').onclick=()=>finish();$('abort').onclick=()=>finish('aborted');
 $('exportAll').onclick=()=>exportData('json');$('exportSummary').onclick=()=>exportData('summary');$('exportEvents').onclick=()=>exportData('events');$('closeDetail').onclick=()=>$('detail').close();
-for(const name of ['recordSearch','recordCondition','recordStatus']) {
+for(const name of ['recordSearch','recordCondition','recordStatus','recordProtocol']) {
   $(name)[name==='recordSearch'?'oninput':'onchange']=()=>{selectedRecords.clear();renderRecords();};
 }
 $('selectRecords').onchange=()=>{
@@ -2328,7 +2624,7 @@ $('language').onchange=()=>{
 };
 $('customPrompt').oninput=resetPracticeText;
 function nextPrompt() {
-  if(active || pendingStart || finalizing || deletingRecords || launcherSwitching()) return;
+  if(active || pendingStart || finalizing || deletingRecords || launcherSwitching() || homingMode()) return;
   if(integrated()) {paragraphPracticeDeck.take(1);paragraphPracticeIndex++;}
   else {
     if($('language').value==='custom'){$('customPrompt').focus();return;}
@@ -2340,7 +2636,7 @@ function nextPrompt() {
 }
 $('nextPrompt').onclick=nextPrompt;
 $('typing').addEventListener('keydown', e=>{
-  if (active || pendingStart || finalizing || !integrated() && $('language').value==='custom') return;
+  if (homingMode() || active || pendingStart || finalizing || !integrated() && $('language').value==='custom') return;
   if (composing || e.isComposing || e.keyCode===229 || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
   if (e.key!=='Enter' && e.key!==' ') return;
   const input=e.currentTarget;
@@ -2352,14 +2648,20 @@ $('typing').addEventListener('keydown', e=>{
 });
 for(const type of ['keydown','keyup']) $('typing').addEventListener(type,e=>{
   if(!active || phase!=='typing' || browserTrial(active)) return;
+  if(active.homing && (e.repeat || e.ctrlKey || e.metaKey || e.altKey || ['Enter','Backspace','Delete','Tab'].includes(e.key))) {
+    if(type==='keydown') e.preventDefault();
+    logEvent('homing_key_ignored',{key:e.key,code:e.code,repeat:e.repeat});return;
+  }
   const typingKey=!(e.ctrlKey||e.metaKey||e.altKey) && (e.key.length===1 || ['Backspace','Delete','Enter','Process','Unidentified','Dead'].includes(e.key) || e.isComposing);
   logEvent(type,{key:e.key,code:e.code,repeat:e.repeat,ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey,meta:e.metaKey,isComposing:e.isComposing,typingKey,selectionStart:$('typing').selectionStart,selectionEnd:$('typing').selectionEnd});
 });
 $('typing').addEventListener('beforeinput',e=>{
   if(e.inputType==='insertFromPaste'||e.inputType==='insertFromDrop') {e.preventDefault();logEvent('paste_blocked',{inputType:e.inputType});return;}
+  if(homingMode() && (!active?.homing || phase!=='typing' || !['insertText','insertCompositionText','insertFromComposition'].includes(e.inputType))) {e.preventDefault();return;}
   logEvent('beforeinput',{inputType:e.inputType,data:e.data,isComposing:e.isComposing,selectionStart:$('typing').selectionStart,selectionEnd:$('typing').selectionEnd});
 });
 $('typing').addEventListener('input',e=>{
+  if(homingMode() && (!active?.homing || phase!=='typing')) {$('typing').value='';return;}
   if(phase==='done') showPractice();
   logEvent('input',{inputType:e.inputType,data:e.data,isComposing:e.isComposing,value:$('typing').value});
   if(!e.isComposing) commitText(e.inputType);

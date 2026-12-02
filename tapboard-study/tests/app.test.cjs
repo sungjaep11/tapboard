@@ -39,6 +39,92 @@ async function recordedPage() {
   return {page,storage};
 }
 
+async function groupedHomingPage() {
+  const {page,storage}=await recordedPage();
+  page.read(`for(const [i,r] of records.slice(0,2).entries()) {
+    r.protocol='homing';r.trial=1;r.participant='P01';r.condition='C';r.prompt='f';r.text=i?'j':'f';
+    r.cueMs=0;r.endMs=400+i*200;
+    r.homing={runId:'saved-homing-run',runTrial:1,number:i+1,count:2,target:'f',response:r.text,responseMs:r.endMs,
+      correct:i===0,keyboard:'TapBoard+',condition:'C',touchSource:'windows-touch',geometry:{},phases:[]};
+    r.metrics=summary(r);persist(r);
+  }renderRecords()`);
+  await page.read('saveQueue');
+  return {page,storage};
+}
+
+test('homing run rows and summary exports aggregate answers while JSON keeps each original sample',async()=>{
+  const {page,storage}=await groupedHomingPage();
+  assert.equal(page.get('records').children.length,2);
+  assert.equal(Number(page.get('recordCount').textContent),2);
+  assert.match(page.get('recordSelection').textContent,/전체 2개/);
+  assert.equal(page.read('groupedRecords()[0].metrics.accuracy_pct'),50);
+  assert.equal(page.read('groupedRecords()[0].metrics.homing_response_ms'),500);
+  assert.equal(page.read('groupedRecords()[0].metrics.homing_mean_correct_response_ms'),400);
+  const reloaded=await app(false,{indexedDB:storage});
+  assert.equal(reloaded.get('records').children.length,2);
+  assert.equal(reloaded.read('groupedRecords()[0].members.length'),2);
+  page.get('recordProtocol').value='homing';page.get('recordProtocol').onchange();
+  page.get('selectRecords').checked=true;page.get('selectRecords').onchange();
+  page.read('download=(name,content)=>{globalThis.exported=JSON.parse(content);}');
+  await page.click('exportSelected');
+  assert.equal(page.context.exported.trials.length,2);
+  assert.equal(page.context.exported.homingRuns.length,1);
+  assert.equal(page.context.exported.homingRuns[0].accuracy_pct,50);
+  assert.equal(page.context.exported.homingRuns[0].trial_ids.length,2);
+  assert.equal(page.context.exported.trials[1].homing.response,'j');
+  page.read('download=(name,content)=>{globalThis.exported=content;}');
+  await page.click('exportSummary');
+  assert.equal(page.context.exported.trim().split('\r\n').length,3,'CSV has a header, one homing run and one sentence');
+  assert.match(page.context.exported,/homing_answered_count/);
+  assert.match(page.context.exported,/homing_mean_correct_response_ms/);
+});
+
+test('homing details show every sample and can return from raw details to the run',async()=>{
+  const {page}=await groupedHomingPage();
+  page.read('showDetail(groupedRecords()[0])');
+  assert.match(page.get('detailBody').children[0].textContent,/2 \/ 2 시행 완료/);
+  const scroll=page.get('detailBody').children.at(-1),table=scroll.children[0],rows=table.children[1].children;
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].children[3].textContent,'정답');
+  assert.equal(rows[1].children[3].textContent,'오답');
+  await rows[1].children.at(-1).children[0].onclick();
+  const back=page.get('detailBody').children.find(e=>e.textContent==='← 회차 전체 보기');
+  assert.ok(back);back.onclick();
+  assert.match(page.get('detailBody').children[0].textContent,/2 \/ 2 시행 완료/);
+});
+
+test('deleting a selected homing run removes all its samples atomically and keeps other trials',async()=>{
+  const {page,storage}=await groupedHomingPage();
+  page.get('recordProtocol').value='homing';page.get('recordProtocol').onchange();
+  page.get('selectRecords').checked=true;page.get('selectRecords').onchange();
+  await page.click('deleteSelected');
+  assert.equal(page.read('pendingDeleteIds.length'),2);
+  assert.match(page.get('deleteRecordsMessage').textContent,/2개 시행이 함께/);
+  storage.failNext=true;await page.click('confirmDeleteRecords');
+  assert.equal(storage.data.size,3);assert.equal(page.get('records').children.length,1);
+  await page.click('confirmDeleteRecords');
+  assert.equal(storage.data.size,1);assert.equal(page.read('records.length'),1);
+  assert.match(page.get('notice').textContent,/1개 기록/);
+  const reloaded=await app(false,{indexedDB:storage});
+  assert.equal(reloaded.read('records[0].participant'),'P03');
+  assert.equal(reloaded.get('records').children.length,1);
+});
+
+test('homing mode opens safely with existing sentence records and returns to normal typing',async()=>{
+  const {page}=await recordedPage();
+  page.get('protocol').value='homing';page.get('protocol').onchange();
+  assert.equal(page.get('homingTarget').textContent,'·');
+  assert.equal(page.get('homingRunAccuracy').textContent,'—');
+  assert.equal(page.get('typing').disabled,true);
+  assert.equal(page.get('homingStage').hidden,false);
+  assert.equal(page.get('nextPrompt').hidden,true);
+  assert.equal(page.get('records').children.length,3);
+  page.get('protocol').value='single';page.get('protocol').onchange();
+  assert.equal(page.get('typing').disabled,false);
+  assert.equal(page.get('homingStage').hidden,true);
+  assert.equal(page.get('prompt').hidden,false);
+});
+
 async function app(standalone = false, options = {}) {
   let now = 10000, sequence = 0;
   const epoch = 1800000000000, intervals = [], elements = new Map();
@@ -98,7 +184,7 @@ async function app(standalone = false, options = {}) {
     ...options
   });
   context.window = context;
-  const files = ['metrics.js', 'touch.js', 'phrases.js', 'paragraph.js', 'convboard.js', 'maps.js', 'launcher.js', 'protocol.js', 'app.js'];
+  const files = ['metrics.js', 'touch.js', 'phrases.js', 'paragraph.js', 'convboard.js', 'maps.js', 'launcher.js', 'homing.js', 'protocol.js', 'app.js'];
   const bundled = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]);
   if (standalone) assert.equal(bundled.length, files.length);
   for (const [index, file] of files.entries()) {
