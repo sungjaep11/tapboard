@@ -80,7 +80,10 @@ test('sentence timings exclude the rest and first character includes corrected m
 
 // Run the public standalone scripts with deterministic DOM, sensor and time inputs.
 // This exercises the same buttons, start/submit functions, exports and map drawing as the offline file.
-function lab(code,source=['A','B'].includes(code)?'browser':'native',journalKeyboard=null,autostart=true,direct=false) {
+function seededRandom(seed) {
+  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+}
+function lab(code,source=['A','B'].includes(code)?'browser':'native',journalKeyboard=null,autostart=true,direct=false,random=()=>0.999999999) {
   const html=fs.readFileSync(path.join(__dirname,'../../tapboard-test.html'),'utf8');
   const elements=new Map(), timers=[];
   class Element {
@@ -99,7 +102,8 @@ function lab(code,source=['A','B'].includes(code)?'browser':'native',journalKeyb
   for(const match of html.matchAll(/\bid="([^"]+)"/g)) elements.set(match[1],new Element());
   document.getElementById=id=>elements.get(id);
   for(const [id,value] of Object.entries({protocol:'paragraph',convSource:source,studyCondition:code,mapCondition:code,mapKind:'measured',paragraphCount:'1',pitchMm:'19.5',participant:'P1',block:'1',trialKind:'measured',language:'en',idleSeconds:'2',touchThreshold:'300'})) elements.get(id).value=value;
-  const ctx=vm.createContext({document,console,Intl,window:null,Element,performance:{now:()=>ctx.clockOffset+ctx.clock,timeOrigin:100000},
+  const testMath=Object.assign(Object.create(Math),{random});
+  const ctx=vm.createContext({document,console,Intl,Math:testMath,window:null,Element,performance:{now:()=>ctx.clockOffset+ctx.clock,timeOrigin:100000},
     sensorKeyboard:journalKeyboard ?? (source==='native' && ['A','B'].includes(code)?'ConvBoard':'TapBoard+'),clock:0,clockOffset:0,Date:class extends Date {static now(){return 100000+ctx.clockOffset+ctx.clock;}},
     setInterval:(fn,ms)=>{timers.push({fn,ms});},setTimeout:fn=>{fn();},clearInterval(){},crypto:require('node:crypto').webcrypto,
     timerTick:()=>timers.find(timer=>timer.ms===100).fn(),
@@ -449,22 +453,28 @@ test('paragraph practice accepts input without a sensor and starts a clean recor
   assert.equal(run("active.events.some(e=>e.type==='input'||e.type==='text_commit')"),false);
   assert.equal(elements.get('typing').disabled,false);
 });
-test('practice follows all 500 MacKenzie phrases and wraps after the final phrase',()=>{
-  const {run,elements}=lab('C','native',null,false);
+test('practice uses every shuffled phrase once, stays stable while rendering and reshuffles after 500',()=>{
+  const {run,elements}=lab('C','native',null,false,false,seededRandom(17));
   assert.equal(run('mackenziePhrases.length'),500);
-  for(const expected of [SECOND_PHRASE,THIRD_PHRASE]) {
+  const first=elements.get('prompt').textContent, seen=[];
+  assert.notEqual(first,FIRST_PHRASE);
+  for(let i=0;i<500;i++) {
+    seen.push(elements.get('prompt').textContent);
+    run('renderPrompt();previewParagraph();renderTouchStatus()');
+    assert.equal(elements.get('prompt').textContent,seen.at(-1));
+    if(i===499) break;
     run("$('nextPrompt').onclick()");
-    assert.equal(elements.get('prompt').textContent,expected);
   }
-  run("paragraphPracticeIndex=499;renderPrompt()");
-  assert.equal(elements.get('prompt').textContent,'the picket line gives me the chills');
-  assert.equal(elements.get('phraseLabel').textContent,'MacKenzie · 500 / 500');
+  assert.equal(new Set(seen).size,500);
+  assert.deepEqual([...seen].sort(),JSON.parse(run('JSON.stringify(mackenziePhrases)')).sort());
+  assert.match(elements.get('phraseLabel').textContent,/500 \/ 500/);
   run("$('nextPrompt').onclick()");
-  assert.equal(elements.get('prompt').textContent,FIRST_PHRASE);
+  const next=elements.get('prompt').textContent;
+  assert.notEqual(next,seen.at(-1));
   assert.equal(elements.get('typing').value,'');
   run("$('typing').value='my';$('paragraphCount').value='2';$('paragraphCount').onchange()");
   assert.equal(elements.get('typing').value,'my');
-  assert.equal(elements.get('prompt').textContent,FIRST_PHRASE);
+  assert.equal(elements.get('prompt').textContent,next);
   assert.equal(elements.get('typing').disabled,false);
   assert.equal(run('records.length'),0);
 });
@@ -817,21 +827,73 @@ test('aborting the paragraph break stops the remaining run',async()=>{
   assert.equal(run('active'),null);assert.equal(run('pendingStart'),null);assert.equal(run('studyRun'),null);
   assert.equal(run('records.length'),1);assert.equal(run('records[0].status'),'completed');
 });
-test('paragraph count validates and creates consecutive three-phrase MacKenzie paragraphs',()=>{
-  const {run,elements}=lab('C','native',null,false);
+test('paragraph count validates and reserves stable shuffled three-phrase paragraphs with source indices',()=>{
+  const {run,elements}=lab('C','native',null,false,false,seededRandom(45));
   run("$('paragraphCount').value='0';$('start').onclick();$('begin').onclick()");assert.equal(run('active'),null);
   assert.match(elements.get('cueText').textContent,/문단/);
   run("$('paragraphCount').value='2';$('paragraphCount').onchange();var plan=prepareStudyRun()");
-  assert.deepEqual(JSON.parse(run('JSON.stringify(plan.paragraphs)')),[
-    [FIRST_PHRASE,SECOND_PHRASE,THIRD_PHRASE],
-    ['breathing is difficult','i can see the rings on saturn','physics and chemistry are hard']
-  ]);
+  const reserved=run('JSON.stringify(plan.paragraphs)');
+  assert.equal(run('plan.paragraphs.length'),2);
+  assert.equal(run('plan.paragraphs.every(p=>p.length===3)'),true);
+  assert.equal(run('new Set(plan.paragraphs.flat()).size'),6);
+  assert.notEqual(run('plan.paragraphs[0][0]'),FIRST_PHRASE);
+  assert.equal(run('plan.phraseOrder'),'shuffled-cycle');
+  assert.equal(run('plan.paragraphs.flat().every((phrase,i)=>phrase===mackenziePhrases[plan.phraseIndices.flat()[i]])'),true);
+  assert.equal(run('JSON.stringify(prepareStudyRun().paragraphs)'),reserved);
   run("$('paragraphCount').value='100';$('paragraphCount').onchange();plan=prepareStudyRun()");
   assert.equal(run('plan.paragraphs.length'),100);
   assert.equal(run('plan.paragraphs.every(p=>p.length===3)'),true);
-  assert.equal(run('plan.paragraphs.flat().every((phrase,i)=>phrase===mackenziePhrases[i])'),true);
+  assert.equal(run('new Set(plan.paragraphs.flat()).size'),300);
+  assert.equal(run('JSON.stringify(plan.paragraphs.slice(0,2))'),reserved);
+  assert.equal(run('plan.paragraphs.flat().every((phrase,i)=>phrase===mackenziePhrases[plan.phraseIndices.flat()[i]])'),true);
   run("$('paragraphCount').value='3';$('paragraphCount').onchange()");
   run("$('start').onclick();$('begin').onclick();ready()");assert.equal(run('active.paragraph.sentences.length'),3);
+  assert.equal(run('active.paragraph.phraseOrder'),'shuffled-cycle');
+  assert.equal(run('active.paragraph.sentences.every(s=>s.prompt===mackenziePhrases[s.sourceIndex])'),true);
+  const other=lab('C','native',null,false,false,seededRandom(46));
+  assert.notEqual(other.run('JSON.stringify(prepareStudyRun().paragraphs)'),JSON.stringify(JSON.parse(reserved).slice(0,1)));
+});
+
+test('failed and canceled starts preserve the random plan while displayed aborted sentences advance it',async()=>{
+  const {run}=lab('C','native',null,false,false,seededRandom(99));
+  run("$('paragraphCount').value='3';var reservedPlan=prepareStudyRun();var expected=reservedPlan.paragraphs.flat();var expectedIndices=reservedPlan.phraseIndices.flat()");
+  run("touchLink.handle=null;$('start').onclick()");
+  assert.equal(run('active'),null);assert.equal(run('pendingStart'),null);
+  assert.equal(run('prepareStudyRun().paragraphs[0][0]'),run('expected[0]'));
+  run("touchLink.handle={};$('start').onclick()");
+  assert.equal(run('pendingStart.paragraph.sentences[0].prompt'),run('expected[0]'));
+  await run("$('abort').onclick()");
+  assert.equal(run('records.length'),0);
+  assert.equal(run('prepareStudyRun().paragraphs[0][0]'),run('expected[0]'));
+  for(let i=0;i<8;i++) {
+    run("$('start').onclick();$('begin').onclick()");
+    assert.equal(run('active.prompt'),run(`expected[${i}]`));
+    assert.equal(run('active.paragraph.sentences[0].sourceIndex'),run(`expectedIndices[${i}]`));
+    const current=run('active.prompt');
+    run('renderPrompt();renderTouchStatus();renderMetrics(active,time())');
+    assert.equal(run('active.prompt'),current);
+    await run("finish('aborted')");
+    assert.equal(run('prepareStudyRun().paragraphs[0][0]'),run(`expected[${i+1}]`));
+  }
+  assert.equal(run('new Set(records.map(r=>r.paragraph.sentences[0].sourceIndex)).size'),8);
+  assert.equal(run('records.every(r=>r.paragraph.sentences[0].prompt===mackenziePhrases[r.paragraph.sentences[0].sourceIndex])'),true);
+});
+
+test('completed runs draw the next unused shuffled sentences and preserve their order in export',async()=>{
+  const {run}=lab('C','native',null,false,false,seededRandom(53));
+  run("$('paragraphCount').value='2';var planned=prepareStudyRun();var expectedRun=planned.paragraphs;var expectedSource=planned.phraseIndices;$('paragraphCount').value='1';$('start').onclick();$('begin').onclick();ready()");
+  firstParagraph(run);await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(run('phase'),'done');assert.equal(run('studyRun'),null);
+  assert.equal(run('JSON.stringify(records[0].paragraph.sentences.map(s=>s.prompt))'),run('JSON.stringify(expectedRun[0])'));
+  run("$('start').onclick();$('begin').onclick();ready()");
+  assert.equal(run('active.prompt'),run('expectedRun[1][0]'));
+  assert.equal(run('JSON.stringify(active.paragraph.sentences.map(s=>s.sourceIndex))'),run('JSON.stringify(expectedSource[1])'));
+  run("let randomExport;download=(name,content)=>randomExport=content;exportData('json')");
+  const exported=JSON.parse(run('randomExport'));
+  assert.equal(exported.trials[0].paragraph.phraseOrder,'shuffled-cycle');
+  assert.equal(exported.trials[1].paragraph.phraseOrder,'shuffled-cycle');
+  assert.deepEqual(exported.trials[0].paragraph.sentences.map(s=>s.sourceIndex),JSON.parse(run('JSON.stringify(expectedSource[0])')));
+  assert.deepEqual(exported.trials[1].paragraph.sentences.map(s=>s.prompt),JSON.parse(run('JSON.stringify(expectedRun[1])')));
 });
 
 test('failed automatic reconnection restores setup after the completed paragraph',async()=>{

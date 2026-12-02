@@ -168,16 +168,31 @@ internal static class Program
     {
         using (var r = new Rig(100, true))
         {
+            r.Down("a", 1); r.Down("b", 2);
+            r.Up("b", 2); r.Expect("");
+            r.Up("a", 1); r.Expect("41:0,41:2,42:0,42:2");
+
             r.Down("a", 1); r.Down("s", 2); r.Down("d", 3);
             Check(!r.Controller.IsLocked, "ConvBoard locked three ordinary contacts");
             r.Controller.Repeat();
             r.Expect("");
-            // ConvBoard delivers each release immediately, in release order.
-            r.Up("d", 3); r.Expect("44:0,44:2");
-            r.Up("s", 2); r.Expect("53:0,53:2");
+            // Later releases wait for the earlier keys to preserve press order.
+            r.Up("d", 3); r.Expect("");
+            r.Up("s", 2); r.Expect("");
             r.Controller.DistributeEvent(KeyAreaEvent.MOVE, 1, -100, -100);
             r.Controller.DistributeEvent(KeyAreaEvent.RELEASE, 1, -100, -100);
-            r.Expect("41:0,41:2");
+            r.Expect("41:0,41:2,53:0,53:2,44:0,44:2");
+
+            r.Down("a", 1); r.Down("b", 2); r.Down("c", 3); r.Down("d", 4);
+            Check(!r.Controller.IsLocked, "ConvBoard applied TapBoard's distinct-key limit");
+            r.Up("c", 3); r.Up("d", 4); r.Expect("");
+            r.Up("a", 1); r.Expect("41:0,41:2"); // B still blocks C and D.
+            r.Up("b", 2); r.Expect("42:0,42:2,43:0,43:2,44:0,44:2");
+
+            r.Down("a", 1); r.Tap("b", 2);
+            r.Tap("c", 2); // A released ID can be reused while B remains queued.
+            r.Controller.Repeat(); r.Expect("");
+            r.Up("a", 1); r.Expect("41:0,41:2,42:0,42:2,43:0,43:2");
 
             r.Down("a", 1); r.Down("a", 1); r.Down("a", 2);
             r.Expect("");
@@ -186,13 +201,21 @@ internal static class Program
             r.Tap("a", 1); r.Tap("a", 1);
             r.Expect("41:0,41:2,41:0,41:2");
 
-            r.Down("b", 1);
+            r.Down("b", 1); r.Tap("c", 2);
             System.Threading.Thread.Sleep(Math.Max(KeyboardSettings.Current.TapDurationMs,
                 KeyboardSettings.Current.RepeatDelayMs) + 20);
             r.Controller.Repeat();
             r.Expect("");
             r.Controller.DistributeEvent(KeyAreaEvent.RELEASE, 1, -100, -100);
-            r.Expect("42:0,42:2");
+            r.Expect("42:0,42:2,43:0,43:2");
+
+            r.Down("a", 1); r.Down("Space", 2); r.Down("Enter", 3);
+            r.Up("Enter", 3); r.Up("Space", 2); r.Expect("");
+            r.Up("a", 1); r.Expect("41:0,41:2,20:0,20:2,0D:0,0D:2");
+
+            r.Down("a", 1); r.Down("Backspace", 2);
+            r.Expect("08:0,08:2");
+            r.Up("Backspace", 2); r.Up("a", 1); r.Expect("41:0,41:2");
         }
         using (var r = new Rig(100, true))
         {
@@ -212,6 +235,18 @@ internal static class Program
             r.Up("a", 5);
             r.Expect("10:0,11:0,12:0,5B:1,41:0,41:2,10:2,11:2,12:2,5B:3");
             Check(r.Injected.Count == 0, "ConvBoard release left captured modifiers held");
+
+            // A released, queued shortcut retains its down-time modifiers
+            // after every modifier lifts, without changing the earlier key.
+            r.Down("a", 5);
+            r.Down("Shift", 1); r.Down("Ctrl", 2); r.Down("Alt", 3); r.Down("Win", 4);
+            r.Tap("b", 6);
+            r.Expect("10:0,11:0,12:0,5B:1");
+            r.Up("Shift", 1); r.Up("Ctrl", 2); r.Up("Alt", 3); r.Up("Win", 4);
+            r.Expect("10:2,11:2,12:2,5B:3");
+            r.Up("a", 5);
+            r.Expect("41:0,41:2,10:0,11:0,12:0,5B:1,42:0,42:2,10:2,11:2,12:2,5B:3");
+            Check(r.Injected.Count == 0, "Queued ConvBoard shortcut retained temporary modifiers");
 
             // Modifiers pressed later must not alter the pending character;
             // its delivery temporarily releases and then restores live holds.
@@ -238,17 +273,18 @@ internal static class Program
         }
         using (var r = new Rig(100, true))
         {
-            r.Down("Shift", 1); r.Down("a", 2);
+            r.Down("Shift", 1); r.Down("a", 2); r.Tap("b", 3);
             r.Expect("10:0");
             r.Controller.CancelContacts();
             r.Expect("10:2");
-            r.Up("a", 2); r.Up("Shift", 1); r.Controller.Repeat();
+            r.Up("a", 2); r.Up("b", 3); r.Up("Shift", 1); r.Controller.Repeat();
             r.Expect("");
             r.Tap("a", 2); r.Expect("41:0,41:2");
 
-            r.Down("b", 1);
+            r.Down("b", 1); r.Tap("c", 2);
+            r.Expect("");
             r.Controller.CreateKeys(72, 1500);
-            r.Up("b", 1); r.Controller.Repeat(); r.Expect("");
+            r.Up("b", 1); r.Up("c", 2); r.Controller.Repeat(); r.Expect("");
             r.Tap("c", 1); r.Expect("43:0,43:2");
 
             var actions = new Dictionary<string, string> {
@@ -280,7 +316,7 @@ internal static class Program
             System.Threading.Thread.Sleep(KeyboardSettings.Current.RepeatIntervalMs + 20);
             r.Controller.Repeat(); r.Expect("");
         }
-        Console.WriteLine("PASS: ConvBoard release output, overlap, duplicate events, unrestricted holds/movement, modifier snapshots, cancellation, action keys and repeat exceptions.");
+        Console.WriteLine("PASS: ConvBoard press-ordered releases, partial drain, ID reuse, long front holds, modifier snapshots, queue cancellation, action keys and repeat exceptions.");
     }
 
     private static void Main()

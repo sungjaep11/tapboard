@@ -59,7 +59,7 @@
 <p id="conditionSync" class="muted-text" role="status"></p>
 <label for="paragraphCount">진행할 문단 수</label><input id="paragraphCount" type="number" min="1" max="100" step="1" value="1" required>
 <p class="muted-text" id="paragraphPlan">1문단 · 총 3문장 · 시작 버튼으로 즉시 시작 · 문장 사이 3초 휴식</p>
-<p class="muted-text">MacKenzie phrase set · 500문장을 순서대로 사용합니다. 한 문단은 3문장입니다.</p>
+<p class="muted-text">MacKenzie phrase set · 500문장을 무작위로 섞어 사용합니다. 한 문단은 3문장이며, 목록을 다 쓰면 다시 섞습니다.</p>
 <p id="displayCalibration" class="muted-text">키보드 연결 후 화면 보정값 자동 감지</p>
 <label for="pitchMm">키 간격 (mm)</label><input id="pitchMm" type="number" step="any" min="1" value="19.5">
 <div id="convSetup"><label for="convSource">키보드 입력 방식</label><select id="convSource"><option value="native">Windows 앱 · TapBoard / ConvBoard</option><option value="browser">브라우저 ConvBoard 창</option></select><p class="muted-text">Windows 앱을 아래 화면에서 실행하고 위쪽에서 실험 페이지를 여세요.</p><div id="convBrowserSetup" hidden><button type="button" id="openConv" class="button secondary">아래 화면 ConvBoard 열기</button><p class="muted-text">아래 화면에서 전체 화면 버튼을 누르세요. 이 조건에서는 Windows 키보드 앱을 닫습니다.</p></div></div>
@@ -948,6 +948,49 @@ const mackenziePhrases = [
   "everyone wants to win the lottery",
   "the picket line gives me the chills"
 ];
+
+// Keep source indices stable for exported logs while presenting shuffled cycles.
+// A peek reserves the order without consuming it, including across a cycle boundary.
+class TapPhraseDeck {
+  constructor(items, random=Math.random) {
+    if(!Array.isArray(items) || !items.length || !items.every(item=>typeof item==='string'))
+      throw new TypeError('A phrase deck requires a nonempty array of strings.');
+    if(typeof random!=='function') throw new TypeError('The random source must be a function.');
+    this.items=items.slice();this.random=random;this.queue=[];this.lastIndex=null;
+  }
+  randomIndex(length) {
+    const value=this.random();
+    if(!Number.isFinite(value) || value<0 || value>=1) throw new RangeError('The random source must return a number in [0, 1).');
+    return Math.floor(value*length);
+  }
+  refill() {
+    const order=this.items.map((_,index)=>index);
+    for(let i=order.length-1;i>0;i--) {
+      const j=this.randomIndex(i+1);
+      [order[i],order[j]]=[order[j],order[i]];
+    }
+    const previous=this.queue.length?this.queue[this.queue.length-1]:this.lastIndex;
+    if(order.length>1 && order[0]===previous) {
+      const j=1+this.randomIndex(order.length-1);
+      [order[0],order[j]]=[order[j],order[0]];
+    }
+    this.queue.push(...order);
+  }
+  peek(count=1) {
+    if(!Number.isSafeInteger(count) || count<0 || count>this.items.length)
+      throw new RangeError('Phrase count must be between zero and the deck size.');
+    while(this.queue.length<count) this.refill();
+    return this.queue.slice(0,count).map(sourceIndex=>({prompt:this.items[sourceIndex],sourceIndex}));
+  }
+  take(count=1) {
+    const result=this.peek(count);
+    this.queue.splice(0,count);
+    if(count) this.lastIndex=result[result.length-1].sourceIndex;
+    return result;
+  }
+}
+globalThis.TapPhraseDeck=TapPhraseDeck;
+if(typeof module!=='undefined') module.exports={mackenziePhrases,TapPhraseDeck};
 </script><script>(function(root){
 'use strict';
 // Physical layout from Overlay/keys.json, relative to Esc in key-pitch units.
@@ -1138,7 +1181,7 @@ function sentenceMetrics(trial, M) {
     const events=trial.events.filter(e=>e.phase==='typing' && e.sentence===s.index);
     const m=M.summarize({prompt:s.prompt,text:s.text,config:trial.config,events,rests:[],cueMs:s.cueMs},
       s.submittedMs ?? trial.endMs ?? trial.lastSavedMs);
-    return {index:s.index,prompt:s.prompt,text:s.text,submittedMs:s.submittedMs,cueMs:s.cueMs,
+    return {index:s.index,sourceIndex:s.sourceIndex ?? null,prompt:s.prompt,text:s.text,submittedMs:s.submittedMs,cueMs:s.cueMs,
       firstCharacter:events.find(e=>e.type==='text_commit'&&e.added)?.after?.[0] ?? null,
       ...m};
   });
@@ -1464,6 +1507,7 @@ function initLauncherUI() {
   setInterval(()=>nativeLauncher.refresh(),3000);
 }
 </script><script>const P=TapParagraph, conv=new ConvBoardWindow();
+const experimentPhraseDeck=new TapPhraseDeck(mackenziePhrases), paragraphPracticeDeck=new TapPhraseDeck(mackenziePhrases);
 let studyTouchState=null, studyRun=null, paragraphPracticeIndex=0;
 // The browser-only keyboard uses this panel's reported visible width. Native apps send their own calibration.
 const browserDisplayWidthMm=302;
@@ -1528,7 +1572,6 @@ function setupProtocol() {
     nativeHelp();
   renderTouchStatus();
   if(!active && !pendingStart && !finalizing && on) {
-    paragraphPracticeIndex=0;
     $('typing').value='';$('typing').disabled=false;
     if(phase!=='done') showPractice();
     conv.typing=browserConv();
@@ -1544,7 +1587,7 @@ function nativeHelp() {
 }
 function paragraphPractice() {
   const index=paragraphPracticeIndex%mackenziePhrases.length;
-  return {prompt:mackenziePhrases[index],index,total:mackenziePhrases.length};
+  return {...paragraphPracticeDeck.peek(1)[0],index,total:mackenziePhrases.length};
 }
 function requestedParagraphs() {
   const count=$('paragraphCount').valueAsNumber;
@@ -1561,8 +1604,10 @@ function previewParagraph() {
 function calibration() {return {widthMm:browserConv()?browserDisplayWidthMm:touchLink.journal.meta?.widthMm,pitchMm:$('pitchMm').valueAsNumber};}
 function prepareStudyRun() {
   const total=requestedParagraphs();
-  const lines=mackenziePhrases.slice(0,total*3);
-  return {id:id(),index:0,total,paragraphs:Array.from({length:total},(_,i)=>lines.slice(i*3,i*3+3))};
+  const entries=experimentPhraseDeck.peek(total*3);
+  return {id:id(),index:0,total,phraseOrder:'shuffled-cycle',
+    paragraphs:Array.from({length:total},(_,i)=>entries.slice(i*3,i*3+3).map(e=>e.prompt)),
+    phraseIndices:Array.from({length:total},(_,i)=>entries.slice(i*3,i*3+3).map(e=>e.sourceIndex))};
 }
 function prepareParagraph(run) {
   const code=$('studyCondition').value, c=P.conditions[code], settings=calibration();
@@ -1582,9 +1627,9 @@ function prepareParagraph(run) {
       throw new Error('키보드 앱의 화면 보정값(mm)이 없습니다. 최신 키보드 앱을 실행하고 다시 연결하세요.');
     g=P.geometry(meta.widthPx,settings.widthMm,settings.pitchMm,true,meta.pitchPx || null);
   }
-  return {...c,runId:run.id,number:run.index+1,count:run.total,
+  return {...c,runId:run.id,number:run.index+1,count:run.total,phraseOrder:run.phraseOrder,
     touchSource:browserConv()?'browser-pointer':'windows-touch',condition:code,geometry:g,home:[],phases:[],sentences:sentences.map((prompt,index)=>({
-    index,prompt,text:'',cueMs:null,submittedMs:null})),index:0,restMs:P.restMs,startCountdownMs:0,homeTask:'none',
+    index,sourceIndex:run.phraseIndices[run.index][index],prompt,text:'',cueMs:null,submittedMs:null})),index:0,restMs:P.restMs,startCountdownMs:0,homeTask:'none',
     restPolicy:'timed',displayWidthPx:g.widthPx,minDurationMs:P.minDurationMs,
     minPathMm:P.minPathMm,distanceDefinition:'sum of consecutive touch sample distances'};
 }
@@ -1650,6 +1695,9 @@ function startParagraph() {
 }
 function showSentence() {
   const p=active.paragraph, s=p.sentences[p.index];
+  // A prepared run only previews its deck. Consume sentences when they are
+  // actually shown, so failed starts and canceled waits do not skip phrases.
+  if(s.cueMs===null) experimentPhraseDeck.take(1);
   const open=active.rests.at(-1);
   if(open && open.end===null) {open.end=time();logEvent('rest_end',{kind:open.kind,duration_ms:open.end-open.start});}
   active.prompt=s.prompt;active.text='';$('typing').value='';
@@ -1840,19 +1888,21 @@ function renderTouchStatus() {
   $('displayCalibration').textContent=Number.isSafeInteger(width) && width>0 && Number.isFinite(widthMm) && widthMm>0?
     '화면 보정 폭 '+widthMm+'mm · 가로 '+width+' '+units:'키보드 연결 후 화면 보정값 자동 감지';
 }
-const VERSION = '1.9.1', SCHEMA = 'tapboard-study/v1';
+const VERSION = '1.10.0', SCHEMA = 'tapboard-study/v1';
 const phrases = {
   en: mackenziePhrases,
   ko: ['오늘은 새로운 문장을 천천히 입력합니다.','키보드 위에 손을 편안하게 올려놓으세요.','작은 변화가 더 나은 경험을 만듭니다.','창문 너머로 따뜻한 햇살이 들어옵니다.','잠시 쉬었다가 다음 문장을 입력하세요.','정확하고 편안하게 타이핑하는 연습을 합니다.','책상 위에 놓인 노트를 펼쳐 보았습니다.','한 걸음씩 나아가면 목표에 도착합니다.']
 };
 let records = [], active = null, pendingStart = null, origin = 0, phase = 'ready', phraseIndex = 0;
+const singlePhraseDecks=Object.fromEntries(Object.entries(phrases).map(([language,items])=>[language,new TapPhraseDeck(items)]));
+const singlePhraseDeck=()=>singlePhraseDecks[$('language').value];
 let composing = false, db = null, saveQueue = Promise.resolve(), renderedAt = 0, storageBroken = false;
 const selectedRecords = new Set();
 let pendingDeleteIds = [];
 const nextTrialNumber = () => records.reduce((max,r)=>Math.max(max,Number(r.trial)||0),0)+1;
 const fmt = (n, digits=1) => n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits});
 const time = () => Math.round((performance.now()-origin)*1000)/1000;
-const promptText = () => integrated()?paragraphPractice().prompt:$('language').value==='custom' ? $('customPrompt').value : phrases[$('language').value][phraseIndex % phrases[$('language').value].length];
+const promptText = () => integrated()?paragraphPractice().prompt:$('language').value==='custom' ? $('customPrompt').value : singlePhraseDeck().peek(1)[0].prompt;
 const promptCompleteAtEnd = (input,prompt) => input.selectionStart===input.value.length && input.selectionEnd===input.value.length && input.value.normalize('NFC')===prompt.normalize('NFC');
 const notify = s => { $('notice').textContent=s; $('notice').hidden=false; };
 const id = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
@@ -1914,8 +1964,8 @@ function renderPrompt() {
   $('progressLabel').textContent=`${typed.length} / ${length}`;
   $('progressBar').style.width=`${Math.min(100,length?typed.length/length*100:0)}%`;
   if(paragraph) { $('phraseLabel').textContent=paragraphProgress(paragraph);return; }
-  if(integrated()) {const p=paragraphPractice();$('phraseLabel').textContent='MacKenzie · '+(p.index+1)+' / '+p.total;return;}
-  $('phraseLabel').textContent=$('language').value==='custom'?'CUSTOM':`${$('language').value==='ko'?'한국어':'ENGLISH'} / ${String(phraseIndex+1).padStart(2,'0')}`;
+  if(integrated()) {const p=paragraphPractice();$('phraseLabel').textContent='MacKenzie · 무작위 · '+(p.index+1)+' / '+p.total;return;}
+  $('phraseLabel').textContent=$('language').value==='custom'?'CUSTOM':`${$('language').value==='ko'?'한국어':'ENGLISH'} · 무작위`;
 }
 function setCue(title,description,icon='↳',resting=false) {
   $('cueTitle').textContent=title; $('cueText').textContent=description; $('cueIcon').textContent=icon; $('cue').classList.toggle('resting',resting);
@@ -1981,10 +2031,12 @@ function start() {
   beginRecording(paragraph,prompt);
 }
 function beginRecording(paragraph,prompt,participantStart=null) {
+  const selection=!paragraph && $('language').value!=='custom'?singlePhraseDeck().take(1)[0]:null;
   origin=participantStart ?? performance.now();renderedAt=0;composing=false;$('typing').value='';$('countdown').textContent='';
   active={schema:SCHEMA,version:VERSION,id:id(),sessionId:sessionId,trial:nextTrialNumber(),
     participant:$('participant').value.trim(),condition:paragraph?.condition ?? $('condition').value,block:Number($('block').value),
-    kind:$('trialKind').value,language:paragraph?'en':$('language').value,...(paragraph?{paragraph}:{}),promptIndex:phraseIndex,prompt,
+    kind:$('trialKind').value,language:paragraph?'en':$('language').value,...(paragraph?{paragraph}:{}),
+    promptIndex:selection?.sourceIndex ?? null,phraseOrder:paragraph?.phraseOrder ?? (selection?'shuffled-cycle':'custom'),prompt,
     notes:$('notes').value,config:{restMs:0,idleMs:Number($('idleSeconds').value)*1000,touchEnabled:!!paragraph || $('touchEnabled').checked,touchThresholdMs:Number($('touchThreshold').value)},
     startedUnix:Date.now()-time(),startedAt:new Date().toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
     environment:{userAgent:navigator.userAgent,viewport:{width:innerWidth,height:innerHeight},screen:{width:screen.width,height:screen.height},devicePixelRatio:devicePixelRatio},
@@ -2082,12 +2134,12 @@ async function finish(status='completed') {
   if(ended.config.touchEnabled&&ended.metrics.touch_quality!=='complete')notify('터치 로그가 일부 구간을 덮지 못했습니다. 실측 값은 확인된 구간만의 합계이며 회차 상세의 측정 범위를 확인하세요.');
   if (!active) {
     $('recordingStatus').textContent=storageBroken?'저장 실패 · 파일로 내보내세요':`${ended.events.length}개 이벤트 · 이 브라우저에 저장됨`;
-    $('cueText').textContent=storageBroken?'저장에 실패했습니다. 전체 JSON으로 데이터를 내보내세요.':'요약 CSV 또는 전체 JSON으로 내보낼 수 있습니다. 다음 회차도 같은 문장으로 시작합니다.';
+    $('cueText').textContent=storageBroken?'저장에 실패했습니다. 전체 JSON으로 데이터를 내보내세요.':'요약 CSV 또는 전체 JSON으로 내보낼 수 있습니다. 다음 회차의 문장이 준비되었습니다.';
     if(ended.paragraph) {
       setupProtocol();
       setCue(status==='completed'?'문단 '+ended.paragraph.number+' / '+ended.paragraph.count+' 완료':'실험을 중단했습니다',
         ended.paragraph.number===ended.paragraph.count && status==='completed'?'설정한 문단을 모두 마쳤습니다. 전체 JSON으로 기록을 내보내세요.':'현재까지의 문단을 저장했습니다. 설정을 확인하고 다시 시작할 수 있습니다.','✓');
-    }
+    } else {$('typing').value='';renderPrompt();}
     if (document.activeElement===document.body) $('typing').focus({preventScroll:true});
   }
 }
@@ -2224,10 +2276,10 @@ function exportData(kind,chosen=null) {
   if(active) logEvent('export',{kind});
   const all=chosen?JSON.parse(JSON.stringify(chosen)):snapshotRecords(),stamp=new Date().toISOString().replace(/[:.]/g,'-');
   if(!all.length){notify('내보낼 기록이 없습니다.');return;}
-  if(kind==='json')return download(`tapboard-${stamp}.json`,JSON.stringify({schema:SCHEMA,version:VERSION,exportedAt:new Date().toISOString(),definitions:{paragraph:'keyboard geometry in source pixels; three sentences per paragraph; participant Start click before every paragraph immediately starts recording and the first typing cue; waiting before the click is excluded from recording duration and touch capture; startCountdownMs is 0 for new records; no home-key acquisition; automatic 3000 ms recorded rests between sentences; legacy records retain their original preparation, home-key and rest policies; completed strokes starting inside the recorded keyboard bounds and entirely within a typing phase, with duration >400 ms and cumulative length >1.9 mm; historical bounds fall back to stored key rectangles; admitted full paths are retained in exports, while maps show only portions inside the keyboard; paragraph WPM pooled over individual sentence editing intervals',physicalRest:'new keyboard sources admit contacts by down position inside the visible keyboard rectangle and retain the complete gesture; recordingBounds/recordingPolicy identify the scope; union of sustained TAPPER/BLANK contacts after threshold, clipped to trial and heartbeat-covered intervals; modifier/repeating keys excluded; incomplete coverage explicitly marked',touchClock:'same-PC UTC anchors, monotonic elapsed time; native and browser clock jumps over 50ms flagged; 250ms polling affects display only',rest:'instructed intervals; not physical contact detection',wpm:'max(0,NFC character count - 1) / 5 / minutes(first insertion to last committed edit); rests included',accuracy:'100 * (1 - Levenshtein(target, text) / max(length(target), length(text)))',idle:'full typing-key gaps >= threshold, excluding instructed rest intervals',timestamps:'monotonic milliseconds from recording start; UTC anchored to recording start; new paragraph participant_start is zero; historical preparation records may have negative participant_start',participantStart:'participant_start_ms marks the Start click; task_duration_ms and first_key_after_participant_start_ms exclude waiting before the click; new paragraph participant_start_ms is zero and has no preparation delay; historical records preserve their original preparation and negative participant_start_ms; null if not started or unavailable in older records',ime:'composition snapshots retained; text commits counted after composition',storage:'local browser; active checkpoints approximately every 1 second'},trials:all.map(r=>r.paragraph?{...r,sentenceMetrics:P.sentenceMetrics(r,M),explorationStrokes:P.strokeSummary(r)}:r)},null,2),'application/json');
+  if(kind==='json')return download(`tapboard-${stamp}.json`,JSON.stringify({schema:SCHEMA,version:VERSION,exportedAt:new Date().toISOString(),definitions:{phraseSelection:'built-in phrase sets use shuffled cycles without replacement until exhausted; paragraph experiment and practice decks are separate; single-mode logging uses its currently displayed practice phrase; page reload starts new shuffles; paragraph sentence sourceIndex and single promptIndex are zero-based indices into the original phrase set; custom prompts are unchanged',paragraph:'keyboard geometry in source pixels; three sentences per paragraph; participant Start click before every paragraph immediately starts recording and the first typing cue; waiting before the click is excluded from recording duration and touch capture; startCountdownMs is 0 for new records; no home-key acquisition; automatic 3000 ms recorded rests between sentences; legacy records retain their original preparation, home-key and rest policies; completed strokes starting inside the recorded keyboard bounds and entirely within a typing phase, with duration >400 ms and cumulative length >1.9 mm; historical bounds fall back to stored key rectangles; admitted full paths are retained in exports, while maps show only portions inside the keyboard; paragraph WPM pooled over individual sentence editing intervals',physicalRest:'new keyboard sources admit contacts by down position inside the visible keyboard rectangle and retain the complete gesture; recordingBounds/recordingPolicy identify the scope; union of sustained TAPPER/BLANK contacts after threshold, clipped to trial and heartbeat-covered intervals; modifier/repeating keys excluded; incomplete coverage explicitly marked',touchClock:'same-PC UTC anchors, monotonic elapsed time; native and browser clock jumps over 50ms flagged; 250ms polling affects display only',rest:'instructed intervals; not physical contact detection',wpm:'max(0,NFC character count - 1) / 5 / minutes(first insertion to last committed edit); rests included',accuracy:'100 * (1 - Levenshtein(target, text) / max(length(target), length(text)))',idle:'full typing-key gaps >= threshold, excluding instructed rest intervals',timestamps:'monotonic milliseconds from recording start; UTC anchored to recording start; new paragraph participant_start is zero; historical preparation records may have negative participant_start',participantStart:'participant_start_ms marks the Start click; task_duration_ms and first_key_after_participant_start_ms exclude waiting before the click; new paragraph participant_start_ms is zero and has no preparation delay; historical records preserve their original preparation and negative participant_start_ms; null if not started or unavailable in older records',ime:'composition snapshots retained; text commits counted after composition',storage:'local browser; active checkpoints approximately every 1 second'},trials:all.map(r=>r.paragraph?{...r,sentenceMetrics:P.sentenceMetrics(r,M),explorationStrokes:P.strokeSummary(r)}:r)},null,2),'application/json');
   const rows=kind==='summary'?all.map(r=>{
     const {idle_intervals,physical_rest_intervals,touch_coverage_intervals,touch_issues,...metrics}=r.metrics||summary(r);
-    return {schema:r.schema,trial_id:r.id,session_id:r.sessionId,participant:r.participant,condition:r.condition,keyboard:r.paragraph?.keyboard,surface:r.paragraph?.surface,run_id:r.paragraph?.runId,paragraph_number:r.paragraph?.number,paragraph_count:r.paragraph?.count,block:r.block,trial:r.trial,kind:r.kind,status:r.status,language:r.language,started_at:r.startedAt,ended_at:r.endedAt,timezone:r.timezone,prompt:r.prompt,transcription:r.text,notes:r.notes,idle_threshold_ms:r.config.idleMs,baseline_rest_ms:r.config.restMs,...metrics,...(r.paragraph?{home_left_target_mm:r.paragraph.home[0]?.deviationMm,
+    return {schema:r.schema,trial_id:r.id,session_id:r.sessionId,participant:r.participant,condition:r.condition,keyboard:r.paragraph?.keyboard,surface:r.paragraph?.surface,run_id:r.paragraph?.runId,paragraph_number:r.paragraph?.number,paragraph_count:r.paragraph?.count,block:r.block,trial:r.trial,kind:r.kind,status:r.status,language:r.language,phrase_order:r.phraseOrder ?? r.paragraph?.phraseOrder,prompt_index:r.promptIndex,started_at:r.startedAt,ended_at:r.endedAt,timezone:r.timezone,prompt:r.prompt,transcription:r.text,notes:r.notes,idle_threshold_ms:r.config.idleMs,baseline_rest_ms:r.config.restMs,...metrics,...(r.paragraph?{home_left_target_mm:r.paragraph.home[0]?.deviationMm,
       home_right_target_mm:r.paragraph.home[1]?.deviationMm,
       stroke_count:r.metrics?.touch_quality==='complete'?P.strokes(r).length:null}:{}),touch_issues};
   }):all.flatMap(r=>[...r.events.map(e=>({...e,source:'browser'})),...(r.touch?.seed||[]).map(e=>({...e,type:'seed_contact',source:'touch'})),...(r.touch?.events||[]).map(e=>({...e,...(r.paragraph?{phase:P.phaseAt(r.paragraph.phases,e.t).name,sentence:P.phaseAt(r.paragraph.phases,e.t).sentence}:{}),source:'touch'}))].sort((a,b)=>a.t-b.t).map(e=>({trial_id:r.id,participant:r.participant,condition:r.condition,keyboard:r.paragraph?.keyboard,surface:r.paragraph?.surface,run_id:r.paragraph?.runId,paragraph_number:r.paragraph?.number,paragraph_count:r.paragraph?.count,block:r.block,trial:r.trial,kind:r.kind,status:r.status,...e})));
@@ -2277,9 +2329,10 @@ $('language').onchange=()=>{
 $('customPrompt').oninput=resetPracticeText;
 function nextPrompt() {
   if(active || pendingStart || finalizing || deletingRecords || launcherSwitching()) return;
-  if(integrated()) paragraphPracticeIndex++;
+  if(integrated()) {paragraphPracticeDeck.take(1);paragraphPracticeIndex++;}
   else {
     if($('language').value==='custom'){$('customPrompt').focus();return;}
+    singlePhraseDeck().take(1);
     phraseIndex=(phraseIndex+1)%phrases[$('language').value].length;
   }
   resetPracticeText();

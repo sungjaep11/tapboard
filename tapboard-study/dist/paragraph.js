@@ -188,7 +188,7 @@ function sentenceMetrics(trial, M) {
     const events=trial.events.filter(e=>e.phase==='typing' && e.sentence===s.index);
     const m=M.summarize({prompt:s.prompt,text:s.text,config:trial.config,events,rests:[],cueMs:s.cueMs},
       s.submittedMs ?? trial.endMs ?? trial.lastSavedMs);
-    return {index:s.index,prompt:s.prompt,text:s.text,submittedMs:s.submittedMs,cueMs:s.cueMs,
+    return {index:s.index,sourceIndex:s.sourceIndex ?? null,prompt:s.prompt,text:s.text,submittedMs:s.submittedMs,cueMs:s.cueMs,
       firstCharacter:events.find(e=>e.type==='text_commit'&&e.added)?.after?.[0] ?? null,
       ...m};
   });

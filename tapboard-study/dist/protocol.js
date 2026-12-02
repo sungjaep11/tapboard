@@ -1,4 +1,5 @@
 const P=TapParagraph, conv=new ConvBoardWindow();
+const experimentPhraseDeck=new TapPhraseDeck(mackenziePhrases), paragraphPracticeDeck=new TapPhraseDeck(mackenziePhrases);
 let studyTouchState=null, studyRun=null, paragraphPracticeIndex=0;
 // The browser-only keyboard uses this panel's reported visible width. Native apps send their own calibration.
 const browserDisplayWidthMm=302;
@@ -63,7 +64,6 @@ function setupProtocol() {
     nativeHelp();
   renderTouchStatus();
   if(!active && !pendingStart && !finalizing && on) {
-    paragraphPracticeIndex=0;
     $('typing').value='';$('typing').disabled=false;
     if(phase!=='done') showPractice();
     conv.typing=browserConv();
@@ -79,7 +79,7 @@ function nativeHelp() {
 }
 function paragraphPractice() {
   const index=paragraphPracticeIndex%mackenziePhrases.length;
-  return {prompt:mackenziePhrases[index],index,total:mackenziePhrases.length};
+  return {...paragraphPracticeDeck.peek(1)[0],index,total:mackenziePhrases.length};
 }
 function requestedParagraphs() {
   const count=$('paragraphCount').valueAsNumber;
@@ -96,8 +96,10 @@ function previewParagraph() {
 function calibration() {return {widthMm:browserConv()?browserDisplayWidthMm:touchLink.journal.meta?.widthMm,pitchMm:$('pitchMm').valueAsNumber};}
 function prepareStudyRun() {
   const total=requestedParagraphs();
-  const lines=mackenziePhrases.slice(0,total*3);
-  return {id:id(),index:0,total,paragraphs:Array.from({length:total},(_,i)=>lines.slice(i*3,i*3+3))};
+  const entries=experimentPhraseDeck.peek(total*3);
+  return {id:id(),index:0,total,phraseOrder:'shuffled-cycle',
+    paragraphs:Array.from({length:total},(_,i)=>entries.slice(i*3,i*3+3).map(e=>e.prompt)),
+    phraseIndices:Array.from({length:total},(_,i)=>entries.slice(i*3,i*3+3).map(e=>e.sourceIndex))};
 }
 function prepareParagraph(run) {
   const code=$('studyCondition').value, c=P.conditions[code], settings=calibration();
@@ -117,9 +119,9 @@ function prepareParagraph(run) {
       throw new Error('키보드 앱의 화면 보정값(mm)이 없습니다. 최신 키보드 앱을 실행하고 다시 연결하세요.');
     g=P.geometry(meta.widthPx,settings.widthMm,settings.pitchMm,true,meta.pitchPx || null);
   }
-  return {...c,runId:run.id,number:run.index+1,count:run.total,
+  return {...c,runId:run.id,number:run.index+1,count:run.total,phraseOrder:run.phraseOrder,
     touchSource:browserConv()?'browser-pointer':'windows-touch',condition:code,geometry:g,home:[],phases:[],sentences:sentences.map((prompt,index)=>({
-    index,prompt,text:'',cueMs:null,submittedMs:null})),index:0,restMs:P.restMs,startCountdownMs:0,homeTask:'none',
+    index,sourceIndex:run.phraseIndices[run.index][index],prompt,text:'',cueMs:null,submittedMs:null})),index:0,restMs:P.restMs,startCountdownMs:0,homeTask:'none',
     restPolicy:'timed',displayWidthPx:g.widthPx,minDurationMs:P.minDurationMs,
     minPathMm:P.minPathMm,distanceDefinition:'sum of consecutive touch sample distances'};
 }
@@ -185,6 +187,9 @@ function startParagraph() {
 }
 function showSentence() {
   const p=active.paragraph, s=p.sentences[p.index];
+  // A prepared run only previews its deck. Consume sentences when they are
+  // actually shown, so failed starts and canceled waits do not skip phrases.
+  if(s.cueMs===null) experimentPhraseDeck.take(1);
   const open=active.rests.at(-1);
   if(open && open.end===null) {open.end=time();logEvent('rest_end',{kind:open.kind,duration_ms:open.end-open.start});}
   active.prompt=s.prompt;active.text='';$('typing').value='';

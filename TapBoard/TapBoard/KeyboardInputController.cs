@@ -23,9 +23,6 @@ namespace TapBoard
         // The queue keeps press order even after Windows reuses a released contact ID.
         private readonly Queue<PendingTap> tapOrder = new Queue<PendingTap>();
         private readonly Dictionary<int, PendingTap> activeTaps = new Dictionary<int, PendingTap>();
-        // ConvBoard keeps the key/modifiers chosen at press, but sends them on
-        // release without TapBoard's duration, movement, debounce or order rules.
-        private readonly Dictionary<int, KeyInputEventArgs> conventionalInputs = new Dictionary<int, KeyInputEventArgs>();
         private bool inputLocked;
         private readonly Func<double> clock;
         private readonly int sameKeyMinIntervalMs;
@@ -65,6 +62,9 @@ namespace TapBoard
                 Stroke contact = key.State.GetTappingContact(id);
                 if (contact == null) return;
                 tap = new PendingTap { Key = key, Contact = contact, ShiftAtDown = shift };
+                // ConvBoard preserves all modifiers from the original press,
+                // even when delivery waits for an earlier contact to release.
+                if (conventional) tap.Input = CaptureInput(key.GetName(), shift, IsControlKeyOn());
                 activeTaps.Add(id, tap);
                 tapOrder.Enqueue(tap);
             }
@@ -72,7 +72,7 @@ namespace TapBoard
             {
                 activeTaps.Remove(id);
                 tap.ReleasedAt = clock();
-                if (accepted)
+                if (!conventional && accepted)
                     tap.Input = CaptureInput(key.GetName(), key.Definition.label2 != null ? tap.ShiftAtDown : shift,
                         IsControlKeyOn());
                 FlushTaps();
@@ -84,13 +84,13 @@ namespace TapBoard
             while (tapOrder.Count != 0)
             {
                 PendingTap tap = tapOrder.Peek();
-                // A finger can move away and come back. Only its age can rule
-                // out a still-held contact before its final position is known.
-                if (!tap.ReleasedAt.HasValue && !tap.Contact.HasTimedOut) return;
+                // ConvBoard waits for every earlier release, regardless of
+                // contact age. Only TapBoard can discard a timed-out tap.
+                if (!tap.ReleasedAt.HasValue && (conventional || !tap.Contact.HasTimedOut)) return;
                 tapOrder.Dequeue();
                 if (tap.Input == null) continue;
                 Stroke contact = tap.Contact;
-                if (AllowTap(tap))
+                if (conventional || AllowTap(tap))
                 {
                     TraceTouch("ACCEPT", contact.pointID, contact.currentX, contact.currentY, "RELEASE");
                     OnKeyInput(tap.Input);
@@ -103,7 +103,6 @@ namespace TapBoard
         {
             activeTaps.Clear();
             tapOrder.Clear();
-            conventionalInputs.Clear();
         }
         internal void TrackKeyDown(int id, int x, int y)
         {
@@ -200,20 +199,7 @@ namespace TapBoard
                 ModifiersChanged?.Invoke(shiftIsActive, controlIsActive, altIsActive);
             if (key != null && key.Definition.type == Key.TYPE.TAPPER)
             {
-                if (conventional)
-                {
-                    KeyInputEventArgs releasedInput;
-                    if (e == KeyAreaEvent.TOUCH && key.State.GetTappingContact(pointID) != null &&
-                        !conventionalInputs.ContainsKey(pointID))
-                        conventionalInputs.Add(pointID, CaptureInput(key.GetName(), shiftIsActive, controlIsActive));
-                    else if (e == KeyAreaEvent.RELEASE && conventionalInputs.TryGetValue(pointID, out releasedInput))
-                    {
-                        conventionalInputs.Remove(pointID);
-                        TraceTouch("ACCEPT", pointID, x, y, "RELEASE");
-                        OnKeyInput(releasedInput);
-                    }
-                }
-                else UpdateTap(key, e, pointID, accepted, shiftIsActive);
+                UpdateTap(key, e, pointID, accepted, shiftIsActive);
             }
             else if (accepted)
             {

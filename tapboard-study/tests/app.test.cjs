@@ -493,3 +493,66 @@ test('record deletion is blocked throughout a running trial and final storage sy
   assert.equal(page.read('pendingDeleteIds.length'),0);
   assert.equal(page.get('deleteAll').disabled,true);
 });
+
+function seededMath(seed) {
+  const math=Object.create(Math);
+  math.random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  return math;
+}
+
+test('single English phrases shuffle without repetition and stay stable during rendering',async()=>{
+  const page=await app(false,{Math:seededMath(42)}),seen=[];
+  const initial=page.read('promptText()');
+  page.read('renderPrompt();setupProtocol();renderPrompt()');
+  assert.equal(page.read('promptText()'),initial);
+  for(let i=0;i<500;i++) {seen.push(page.read('promptText()'));await page.click('nextPrompt');}
+  assert.equal(new Set(seen).size,500);
+  assert.equal(page.read('JSON.stringify(mackenziePhrases.slice().sort())'),JSON.stringify(seen.slice().sort()));
+  assert.notEqual(page.read('JSON.stringify(mackenziePhrases)'),JSON.stringify(seen));
+  assert.notEqual(page.read('promptText()'),seen.at(-1));
+  const other=await app(false,{Math:seededMath(73)});
+  assert.notEqual(other.read('promptText()'),initial);
+});
+
+test('single recorded trials advance the shuffled deck and store the original phrase index',async()=>{
+  const page=await app(false,{Math:seededMath(42)}),seen=[];
+  for(let i=0;i<3;i++) {
+    const shown=page.read('promptText()');
+    await page.click('start');await page.click('begin');
+    assert.equal(page.read('active.prompt'),shown);
+    assert.equal(page.read('phrases[active.language][active.promptIndex]'),shown);
+    assert.equal(page.read('active.phraseOrder'),'shuffled-cycle');
+    seen.push(shown);await page.click('finish');
+    const visible=page.get('prompt').children[0].children.map(span=>span.textContent).join('');
+    assert.equal(visible,page.read('promptText()'),'finish displays the next phrase before any skip/start');
+    assert.equal(page.get('typing').value,'');
+    assert.notEqual(visible,shown);
+  }
+  assert.equal(new Set(seen).size,3);
+  page.read('download=(name,content)=>{globalThis.exported=JSON.parse(content);}');
+  await page.click('exportAll');
+  assert.equal(page.context.exported.trials.length,3);
+  assert.equal(page.context.exported.trials[0].prompt,seen[0]);
+  assert.ok(Number.isInteger(page.context.exported.trials[0].promptIndex));
+  const visible=page.read('promptText()');
+  await page.click('nextPrompt');
+  assert.notEqual(page.read('promptText()'),visible);
+  assert.equal(page.get('prompt').children[0].children.map(span=>span.textContent).join(''),page.read('promptText()'));
+});
+
+test('single Korean phrases shuffle independently and custom text is unchanged',async()=>{
+  const page=await app(false,{Math:seededMath(42)}),english=page.read('promptText()'),seen=[];
+  page.get('language').value='ko';page.get('language').onchange();
+  for(let i=0;i<8;i++) {seen.push(page.read('promptText()'));await page.click('nextPrompt');}
+  assert.equal(new Set(seen).size,8);
+  assert.notEqual(page.read('JSON.stringify(phrases.ko)'),JSON.stringify(seen));
+  page.get('language').value='en';page.get('language').onchange();
+  assert.equal(page.read('promptText()'),english);
+  page.get('language').value='custom';page.get('customPrompt').value='my custom sentence';page.get('language').onchange();
+  await page.click('nextPrompt');
+  assert.equal(page.read('promptText()'),'my custom sentence');
+  await page.click('start');await page.click('begin');
+  assert.equal(page.read('active.prompt'),'my custom sentence');
+  assert.equal(page.read('active.promptIndex'),null);
+  assert.equal(page.read('active.phraseOrder'),'custom');
+});

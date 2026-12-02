@@ -502,3 +502,46 @@ const mackenziePhrases = [
   "everyone wants to win the lottery",
   "the picket line gives me the chills"
 ];
+
+// Keep source indices stable for exported logs while presenting shuffled cycles.
+// A peek reserves the order without consuming it, including across a cycle boundary.
+class TapPhraseDeck {
+  constructor(items, random=Math.random) {
+    if(!Array.isArray(items) || !items.length || !items.every(item=>typeof item==='string'))
+      throw new TypeError('A phrase deck requires a nonempty array of strings.');
+    if(typeof random!=='function') throw new TypeError('The random source must be a function.');
+    this.items=items.slice();this.random=random;this.queue=[];this.lastIndex=null;
+  }
+  randomIndex(length) {
+    const value=this.random();
+    if(!Number.isFinite(value) || value<0 || value>=1) throw new RangeError('The random source must return a number in [0, 1).');
+    return Math.floor(value*length);
+  }
+  refill() {
+    const order=this.items.map((_,index)=>index);
+    for(let i=order.length-1;i>0;i--) {
+      const j=this.randomIndex(i+1);
+      [order[i],order[j]]=[order[j],order[i]];
+    }
+    const previous=this.queue.length?this.queue[this.queue.length-1]:this.lastIndex;
+    if(order.length>1 && order[0]===previous) {
+      const j=1+this.randomIndex(order.length-1);
+      [order[0],order[j]]=[order[j],order[0]];
+    }
+    this.queue.push(...order);
+  }
+  peek(count=1) {
+    if(!Number.isSafeInteger(count) || count<0 || count>this.items.length)
+      throw new RangeError('Phrase count must be between zero and the deck size.');
+    while(this.queue.length<count) this.refill();
+    return this.queue.slice(0,count).map(sourceIndex=>({prompt:this.items[sourceIndex],sourceIndex}));
+  }
+  take(count=1) {
+    const result=this.peek(count);
+    this.queue.splice(0,count);
+    if(count) this.lastIndex=result[result.length-1].sourceIndex;
+    return result;
+  }
+}
+globalThis.TapPhraseDeck=TapPhraseDeck;
+if(typeof module!=='undefined') module.exports={mackenziePhrases,TapPhraseDeck};
