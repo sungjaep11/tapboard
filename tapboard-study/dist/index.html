@@ -27,7 +27,7 @@
 <label for="studyCondition">실험 조건</label><select id="studyCondition"><option value="A">A · ConvBoard · 맨유리</option><option value="B">B · ConvBoard · 필름</option><option value="C" selected>C · TapBoard+ · 맨유리</option><option value="D">D · TapBoard+ · 필름</option></select>
 <p id="conditionSync" class="muted-text" role="status"></p>
 <label for="paragraphCount">진행할 문단 수</label><input id="paragraphCount" type="number" min="1" max="100" step="1" value="1" required>
-<p class="muted-text" id="paragraphPlan">1문단 · 총 3문장 · 시작 버튼 후 5초 준비 · 문장 사이 3초 휴식</p>
+<p class="muted-text" id="paragraphPlan">1문단 · 총 3문장 · 시작 버튼으로 즉시 시작 · 문장 사이 3초 휴식</p>
 <p class="muted-text">MacKenzie phrase set · 500문장을 순서대로 사용합니다. 한 문단은 3문장입니다.</p>
 <p id="displayCalibration" class="muted-text">키보드 연결 후 화면 보정값 자동 감지</p>
 <label for="pitchMm">키 간격 (mm)</label><input id="pitchMm" type="number" step="any" min="1" value="19.5">
@@ -37,7 +37,7 @@
 <div class="field-row"><div><label for="block">블록</label><input id="block" type="number" min="1" max="999" value="1"></div><div><label for="trialKind">측정 구분</label><select id="trialKind"><option value="measured">본 실험</option><option value="practice">연습</option></select></div></div>
 <div id="legacyPrompt" hidden><label for="language">프롬프트 세트</label><select id="language"><option value="en">English · MacKenzie 500문장</option><option value="ko">한국어 · 짧은 문장</option><option value="custom">직접 입력</option></select>
 <div id="customWrap" hidden><label for="customPrompt">사용자 문장 (최대 500자)</label><textarea id="customPrompt" maxlength="500" rows="3">the quick brown fox jumps over the lazy dog.</textarea></div>
-</div><div class="field-row"><div id="baselineSetup" hidden><label for="restSeconds">시작 전 레스팅 <span>초</span></label><input id="restSeconds" type="number" min="0" max="120" step="1" value="3"></div><div><label for="idleSeconds">무입력 기준 <span>초</span></label><input id="idleSeconds" type="number" min="0.2" max="60" step="0.1" value="2"></div></div>
+</div><div><label for="idleSeconds">무입력 기준 <span>초</span></label><input id="idleSeconds" type="number" min="0.2" max="60" step="0.1" value="2"></div>
 <label for="notes">조건 메모</label><textarea id="notes" rows="2" maxlength="2000" placeholder="오버레이, 피드백, 기기 설정 등"></textarea>
 </fieldset>
 <div class="setup-foot"><span class="tiny-dot"></span><p>설정은 회차 시작 시 고정됩니다.<br>로깅한 연습 회차는 ‘연습’으로 표시합니다.</p></div>
@@ -73,6 +73,7 @@
 </section>
 <section class="panel results" id="mapPanel"><div class="results-head"><h2>탐색 지도</h2><div class="export-buttons"><select id="mapKind" aria-label="지도 측정 구분"><option value="measured">본 실험</option><option value="practice">연습</option></select><select id="mapCondition" aria-label="지도 조건"><option>A</option><option>B</option><option selected>C</option><option>D</option></select></div>
 </div><div class="export-buttons"><label class="button small secondary">전체 JSON에서 지도 열기 <input type="file" accept=".json,application/json" id="mapFile"></label><button class="button small secondary" id="localMaps" hidden>현재 기록 보기</button><span class="muted-text" id="mapSource"></span></div><p id="mapStatus" class="muted-text"></p><div id="maps" hidden>
+<p class="muted-text">키보드 밖에서 시작한 접촉은 제외합니다. 경로는 키보드 안쪽만 표시하며 원본 기록은 유지됩니다.</p>
 <h3 id="homeMapTitle">이전 기록 · F·J 최초 접촉점</h3><canvas id="homeMap" width="1050" height="385" aria-label="두 검지 최초 접촉 분포"></canvas>
 <h3>문장 입력 중 탐색 경로</h3><canvas id="strokeMap" width="1050" height="385" aria-label="문장 입력 중 탐색 경로"></canvas>
 <button id="saveHome" class="button secondary">홈키 지도 PNG</button> <button id="saveStrokes" class="button secondary">탐색 지도 PNG</button></div></section>

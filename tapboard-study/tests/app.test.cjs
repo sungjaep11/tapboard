@@ -31,7 +31,7 @@ function testStorage() {
 }
 
 async function recordedPage() {
-  const storage=testStorage(),page=await app(0,false,{indexedDB:storage});
+  const storage=testStorage(),page=await app(false,{indexedDB:storage});
   for(const participant of ['P01','P02','P03']) {
     page.get('participant').value=participant;
     await page.click('start');await page.click('begin');await page.click('finish');
@@ -39,7 +39,7 @@ async function recordedPage() {
   return {page,storage};
 }
 
-async function app(restSeconds = 3, standalone = false, options = {}) {
+async function app(standalone = false, options = {}) {
   let now = 10000, sequence = 0;
   const epoch = 1800000000000, intervals = [], elements = new Map();
   const document = {hidden: false, activeElement: null, addEventListener() {}};
@@ -82,7 +82,7 @@ async function app(restSeconds = 3, standalone = false, options = {}) {
   });
   for (const [id, value] of Object.entries({protocol: 'single', studyCondition: 'C', convSource: 'native',
     mapCondition: 'C', mapKind: 'measured', paragraphCount: '1', pitchMm: '19.5',
-    condition: 'Tapboard+', trialKind: 'measured', language: 'en', restSeconds: String(restSeconds)})) elements.get(id).value = value;
+    condition: 'Tapboard+', trialKind: 'measured', language: 'en'})) elements.get(id).value = value;
   class ClockDate extends Date {
     constructor(...args) {super(...(args.length ? args : [ClockDate.now()]));}
     static now() {return epoch + now - 10000;}
@@ -122,7 +122,7 @@ async function app(restSeconds = 3, standalone = false, options = {}) {
   };
 }
 
-test('logging waits for the participant and preserves the full countdown after a long wait', async () => {
+test('logging waits for the participant and Start immediately enables typing after a long wait', async () => {
   const page = await app();
   assert.ok(page.get('begin').hidden);
   await page.click('start');
@@ -142,25 +142,22 @@ test('logging waits for the participant and preserves the full countdown after a
   assert.equal(page.read('active.lastSavedMs'), 12000);
 
   await page.click('begin');
-  assert.equal(page.read('phase'), 'baseline');
+  assert.equal(page.read('phase'), 'typing');
   assert.equal(page.read('active.participantStartMs'), 12000);
-  assert.equal(page.read('active.rests[0].start'), 12000);
+  assert.equal(page.read('active.rests.length'), 0);
+  assert.equal(page.read('active.config.restMs'), 0);
   assert.equal(page.read('active.startedUnix'), loggingUnix);
   assert.equal(page.read("active.events.find(e => e.type === 'participant_start').utc"), new Date(loggingUnix + 12000).toISOString());
-  await page.tick(2900);
-  assert.equal(page.read('phase'), 'baseline');
-  assert.equal(page.get('countdown').textContent, '0.1');
-  assert.equal(page.get('elapsed').textContent, '00:02.9');
-  await page.tick(100);
-  assert.equal(page.read('phase'), 'typing');
-  assert.equal(page.read('active.cueMs'), 15000);
-  assert.equal(page.read('summary(active, time()).instructed_rest_ms'), 3000);
+  assert.equal(page.get('countdown').textContent, '');
+  assert.equal(page.get('elapsed').textContent, '00:00.0');
+  assert.equal(page.read('active.cueMs'), 12000);
+  assert.equal(page.read('summary(active, time()).instructed_rest_ms'), 0);
   assert.equal(page.get('typing').disabled, false);
   assert.equal(page.context.document.activeElement, page.get('typing'));
 });
 
-test('zero rest still requires participant start and key latency uses the resulting cue', async () => {
-  const page = await app(0);
+test('immediate typing still requires participant start and key latency uses the resulting cue', async () => {
+  const page = await app();
   await page.click('start');
   await page.tick(8000);
   assert.equal(page.read('phase'), 'waiting');
@@ -177,7 +174,7 @@ test('zero rest still requires participant start and key latency uses the result
   assert.equal(page.get('elapsed').textContent, '00:00.3');
 });
 
-test('repeated participant starts cannot reset the timer or add another baseline', async () => {
+test('repeated participant starts cannot reset the cue or add a rest', async () => {
   const page = await app();
   await page.click('start');
   await page.tick(1000);
@@ -188,12 +185,12 @@ test('repeated participant starts cannot reset the timer or add another baseline
   // Invoke the handler directly as well as checking the disabled control.
   await page.get('begin').onclick();
   assert.equal(page.read('active.participantStartMs'), 1000);
-  assert.equal(page.read('active.rests.length'), 1);
+  assert.equal(page.read('active.rests.length'), 0);
   assert.equal(page.read("active.events.filter(e => e.type === 'participant_start').length"), 1);
   await page.tick(2000);
   assert.equal(page.read('phase'), 'typing');
   await page.get('begin').onclick();
-  assert.equal(page.read('active.cueMs'), 4000);
+  assert.equal(page.read('active.cueMs'), 1000);
   assert.equal(page.read("active.events.filter(e => e.type === 'typing_cue').length"), 1);
 });
 
@@ -218,12 +215,11 @@ test('aborting before participant start saves the log and the next trial waits a
   assert.equal(page.get('elapsed').textContent, '00:00.0');
   await page.click('begin');
   assert.equal(page.read('active.participantStartMs'), 5000);
-  await page.tick(3000);
   assert.equal(page.read('phase'), 'typing');
 });
 
 test('manual rest and resume preserve the participant start and original cue', async () => {
-  const page = await app(0);
+  const page = await app();
   await page.click('start');
   await page.tick(2000);
   await page.click('begin');
@@ -239,29 +235,32 @@ test('manual rest and resume preserve the participant start and original cue', a
   assert.equal(page.get('elapsed').textContent, '00:01.5');
 });
 
-test('the current standalone bundle defers a hidden-tab cue without restarting the timer', async () => {
-  const page = await app(3, true);
+test('the standalone bundle refuses hidden-tab Start and starts immediately when visible', async () => {
+  const page = await app(true);
   await page.click('start');
   await page.tick(5000);
   assert.equal(page.read('phase'), 'waiting');
   assert.equal(page.get('elapsed').textContent, '00:00.0');
-  await page.click('begin');
   page.context.document.hidden = true;
+  await page.click('begin');
   await page.tick(4000);
-  assert.equal(page.read('phase'), 'baseline');
+  assert.equal(page.read('phase'), 'waiting');
+  assert.equal(page.read('active.participantStartMs'), null);
   assert.equal(page.read('active.cueMs'), null);
   assert.equal(page.get('typing').disabled, true);
-  assert.equal(page.get('countdown').textContent, '0.0');
+  assert.equal(page.get('countdown').textContent, '');
   page.context.document.hidden = false;
   await page.tick(100);
+  assert.equal(page.read('phase'), 'waiting');
+  await page.click('begin');
   assert.equal(page.read('phase'), 'typing');
-  assert.equal(page.read('active.participantStartMs'), 5000);
+  assert.equal(page.read('active.participantStartMs'), 9100);
   assert.equal(page.read('active.cueMs'), 9100);
-  assert.equal(page.read('summary(active, time()).instructed_rest_ms'), 4100);
+  assert.equal(page.read('summary(active, time()).instructed_rest_ms'), 0);
 });
 
 test('free practice remains editable before logging and after a finished trial', async () => {
-  const page = await app(0);
+  const page = await app();
   const input = page.get('typing');
   assert.equal(page.read('phase'), 'ready');
   assert.equal(input.disabled, false);
@@ -320,7 +319,7 @@ function launcherService(initialKeyboard='convboard') {
 
 test('helper-origin initial launch synchronizes the native source and switching preserves saved trials', async () => {
   const service=launcherService();
-  const page=await app(0,false,{location:{origin:'http://127.0.0.1:47832'},fetch:service.fetch});
+  const page=await app(false,{location:{origin:'http://127.0.0.1:47832'},fetch:service.fetch});
   service.setClock(()=>page.read('Date.now()'));
   assert.equal(page.read('directStudy'),true);
   assert.equal(page.read('touchLink instanceof TapTouch.LocalLink'),true);
@@ -365,7 +364,7 @@ test('helper-origin initial launch synchronizes the native source and switching 
 
 test('wrong native touch source blocks logging and keeps popup and condition until a successful retry',async()=>{
   const service=launcherService('tapboard');
-  const page=await app(0,false,{location:{origin:'http://127.0.0.1:47832'},fetch:service.fetch});
+  const page=await app(false,{location:{origin:'http://127.0.0.1:47832'},fetch:service.fetch});
   page.get('condition').value='Tapboard+ · Overlay';page.get('condition').onchange();
   const popup={closed:false,close(){this.closed=true;}};
   page.context.popup=popup;page.read('conv.win=popup');
@@ -385,14 +384,14 @@ test('wrong native touch source blocks logging and keeps popup and condition unt
   assert.equal(page.read('phase'),'waiting');
   assert.equal(await page.get('launchTapboard').onclick(),false);
   await page.click('begin');
-  assert.equal(page.read('phase'),'countdown');
+  assert.equal(page.read('phase'),'typing');
   assert.equal(page.get('launchTapboard').disabled,true);
   assert.equal(await page.get('launchTapboard').onclick(),false);
   await page.click('abort');assert.equal(page.get('launchTapboard').disabled,false);
 });
 
 test('helper with no native app retains single no-touch logging and browser ConvBoard mode',async()=>{
-  const page=await app(0,false,{location:{origin:'http://127.0.0.1:47832'},fetch:async()=>({ok:true,status:200,
+  const page=await app(false,{location:{origin:'http://127.0.0.1:47832'},fetch:async()=>({ok:true,status:200,
     json:async()=>({keyboard:null,ready:false,switching:false,error:null})})});
   assert.equal(page.get('start').disabled,true);
   page.get('touchEnabled').checked=false;page.get('touchEnabled').onchange();
@@ -425,7 +424,7 @@ test('record filters, selection export, cancellation and durable individual dele
   assert.equal(page.get('deleteRecordsDialog').open,false);
   assert.equal(storage.data.size,2);
   assert.equal(page.get('noRecordMatches').hidden,false);
-  const reloaded=await app(0,false,{indexedDB:storage});
+  const reloaded=await app(false,{indexedDB:storage});
   assert.equal(reloaded.read('records.map(r=>r.participant).join(",")'),'P01,P03');
   await reloaded.click('start');
   assert.equal(reloaded.read('active.trial'),4,'deleting a middle record must not reuse an existing trial number');

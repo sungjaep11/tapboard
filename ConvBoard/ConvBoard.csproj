@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="StudyLauncher/**/*.cs;StudyLauncher.Tests/**/*.cs" />
+    <Compile Include="../TapBoard/TapBoard/WindowsPointerInput.cs" />
     <Compile Include="../TapBoard/TapBoard/Key.cs;../TapBoard/TapBoard/KeyDefinition.cs;../TapBoard/TapBoard/KeyState.cs;../TapBoard/TapBoard/Stroke.cs;../TapBoard/TapBoard/RepeatSchedule.cs;../TapBoard/TapBoard/KeyboardLayout.cs;../TapBoard/TapBoard/KeyboardTheme.cs;../TapBoard/TapBoard/KeyboardEvents.cs;../TapBoard/TapBoard/KeyboardSettings.cs;../TapBoard/TapBoard/KeyboardInputController.cs" />
     <Compile Include="../TapBoard/TapBoard/TouchDiagnostics.cs;../TapBoard/TapBoard/TouchExperimentLog.cs;../TapBoard/TapBoard/WindowsKeyboardOutput.cs;../TapBoard/TapBoard/WindowsTouchInput.cs;../TapBoard/TapBoard/TouchGestureSettings.cs;../TapBoard/TapBoard/ClickMixer.cs;../TapBoard/TapBoard/ClickFeedback.cs;../TapBoard/TapBoard/ImeStateReader.cs;../TapBoard/TapBoard/TouchMouseFilter.cs" />
     <Reference Include="System.Drawing" />

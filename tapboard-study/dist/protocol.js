@@ -52,7 +52,7 @@ function setupProtocol() {
   const on=integrated();
   $('typing').readOnly=false;
   $('paragraphSettings').hidden=!on;
-  for(const el of ['legacyPrompt','legacyCondition','baselineSetup']) $(el).hidden=on;
+  for(const el of ['legacyPrompt','legacyCondition']) $(el).hidden=on;
   $('convSetup').hidden=false;$('convBrowserSetup').hidden=!browserConv();
   $('nextPrompt').hidden=on && (!!active || !!pendingStart);
   $('connectTouch').hidden=directStudy || on && browserConv();

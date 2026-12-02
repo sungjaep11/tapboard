@@ -7,6 +7,14 @@ Add-Type -AssemblyName System.Configuration
 [System.Configuration.ConfigurationManager]::AppSettings.Set('TapMinDurationMs', '0')
 [System.Configuration.ConfigurationManager]::AppSettings.Set('MaxActiveKeys', '3')
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class TouchRegistrationCheck {
+    [DllImport("user32.dll")]
+    public static extern bool IsTouchWindow(IntPtr window, out uint flags);
+}
+'@
 $build = (Resolve-Path $BuildDirectory).Path
 [void][Reflection.Assembly]::LoadFrom((Join-Path $build 'TapBoard.exe'))
 $area = New-Object TapBoard.KeyArea
@@ -15,6 +23,14 @@ try {
     $area.CreateKeys(120)
     [void]$area.Handle
     $flags = [Reflection.BindingFlags]'NonPublic,Instance'
+    $pointerType = [TapBoard.KeyArea].Assembly.GetType('TapBoard.WindowsPointerInput', $true)
+    $pointerSupported = $pointerType.GetField('IsSupported', [Reflection.BindingFlags]'NonPublic,Static').GetValue($null)
+    $legacy = $area.GetType().GetField('legacyTouch', $flags).GetValue($area)
+    [uint32]$registrationFlags = 0
+    $registered = [TouchRegistrationCheck]::IsTouchWindow($area.Handle, [ref]$registrationFlags)
+    if ($pointerSupported -and ($legacy -or $registered)) { throw 'Modern touch window still uses legacy mouse-promoted WM_TOUCH registration' }
+    if (-not $pointerSupported -and (-not $legacy -or -not $registered)) { throw 'Legacy touch fallback is not registered' }
+    Write-Output ('PASS: native window input registration; pointer API available=' + $pointerSupported + ', legacy WM_TOUCH=' + $registered)
     $controller = $area.GetType().GetField('input', $flags).GetValue($area)
     $type = [TapBoard.KeyArea].Assembly.GetType('TapBoard.WindowsTouchInput').GetNestedType('NativeTouch', [Reflection.BindingFlags]::NonPublic)
     $expected = if ([IntPtr]::Size -eq 8) {48} else {40}

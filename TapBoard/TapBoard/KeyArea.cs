@@ -10,10 +10,12 @@ namespace TapBoard
     {
         private readonly KeyRenderer renderer = new KeyRenderer();
         private readonly KeyboardInputController input = new KeyboardInputController();
+        private readonly WindowsPointerInput pointerInput = new WindowsPointerInput();
         private readonly System.Windows.Forms.Timer autoRepeatTimer;
         private double ppku = 74;
         private bool koreanLabels, capsLockLabels, physicalShiftLabels;
         private int? primaryTouchId;
+        private bool legacyTouch;
         internal const double LayoutWidthUnits = KeyboardLayout.LayoutWidthUnits;
         internal const double LayoutHeightUnits = KeyboardLayout.LayoutHeightUnits;
         internal TouchDiagnostics Diagnostics { get { return input.Diagnostics; } }
@@ -97,8 +99,11 @@ namespace TapBoard
         {
             base.OnHandleCreated(e);
             TouchGestureSettings.Apply(Handle);
-            // TWF_WANTPALM: deliver contacts immediately, including resting palms.
-            if (!WindowsTouchInput.RegisterTouchWindow(Handle, WindowsTouchInput.WantPalm))
+            pointerInput.Reset();
+            legacyTouch = !WindowsPointerInput.IsSupported;
+            // WM_POINTER is consumed before default mouse promotion on Windows 8+.
+            // Retain the WM_TOUCH path only on older systems without pointer APIs.
+            if (legacyTouch && !WindowsTouchInput.RegisterTouchWindow(Handle, WindowsTouchInput.WantPalm))
                 throw new System.ComponentModel.Win32Exception(
                     System.Runtime.InteropServices.Marshal.GetLastWin32Error());
         }
@@ -106,11 +111,12 @@ namespace TapBoard
         protected override void OnHandleDestroyed(EventArgs e)
         {
             input.CancelContacts();
+            pointerInput.Reset();
             primaryTouchId = null;
             PrimaryTouchChanged?.Invoke(false);
             if (IsHandleCreated)
             {
-                WindowsTouchInput.UnregisterTouchWindow(Handle);
+                if (legacyTouch) WindowsTouchInput.UnregisterTouchWindow(Handle);
                 TouchGestureSettings.Remove(Handle);
             }
             Diagnostics.Experiment?.Record("reset", detail: "touch-window-destroyed");
@@ -119,10 +125,18 @@ namespace TapBoard
 
         protected override void WndProc(ref Message message)
         {
+            IntPtr result;
+            if (pointerInput.HandleMessage(message.HWnd, message.Msg, message.WParam, message.LParam,
+                ProcessTouchInputs, CancelPointerContacts, out result))
+            {
+                message.Result = result;
+                return;
+            }
             if (message.Msg == WindowsTouchInput.Message) // WM_TOUCH; physical screen coordinates
             {
                 try
                 {
+                    if (!legacyTouch) { message.Result = IntPtr.Zero; return; }
                     uint count = (uint)(message.WParam.ToInt64() & 0xffff);
                     TraceTouch("WM_TOUCH", 0, 0, 0, count.ToString());
                     WindowsTouchInput.NativeTouch[] inputs = new WindowsTouchInput.NativeTouch[count];
@@ -136,9 +150,17 @@ namespace TapBoard
                 message.Result = IntPtr.Zero;
                 return;
             }
-            IntPtr result;
             if (TouchGestureSettings.HandleMessage(message.HWnd, message.Msg, out result)) message.Result = result;
             else base.WndProc(ref message);
+        }
+
+        private void CancelPointerContacts()
+        {
+            input.CancelContacts();
+            primaryTouchId = null;
+            PrimaryTouchChanged?.Invoke(false);
+            Diagnostics.Experiment?.Record("reset", detail: "pointer-contact-cancelled");
+            InvalidateKeyboard();
         }
 
         public void SetLabelState(bool korean, bool capsLock, bool physicalShift)

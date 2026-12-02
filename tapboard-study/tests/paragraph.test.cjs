@@ -26,9 +26,47 @@ test('paths use cumulative distance and strict limits and never bridge rests, mi
   add('down',2200,0);add('up',5100,10);
   add('down',5200,0);add('up',5900,10);
   add('down',6100,0);add('reset',6300,0);add('up',6800,10);
-  const trial={paragraph:{geometry:{mmPerPx:1},phases},touch:{events},metrics:{touch_coverage_intervals:[[0,5400],[5800,7000]]}};
+  const trial={paragraph:{geometry:{mmPerPx:1,recordingBounds:{left:0,top:0,right:20,bottom:10}},phases},touch:{events},metrics:{touch_coverage_intervals:[[0,5400],[5800,7000]]}};
   const s=P.strokes(trial);assert.equal(s.length,1);assert.equal(s[0].mm,2.2);
   assert.equal(s[0].durationMs,500);assert.equal(s[0].sentence,0);
+});
+test('keyboard admission uses recorded bounds, legacy key rectangles and safe geometry fallback',()=>{
+  const g=P.geometry(1920,300,19.5,true,125), expected={...g.recordingBounds};
+  assert.deepEqual(P.keyboardBounds(g),expected);
+  const legacy={...g};delete legacy.recordingBounds;
+  assert.deepEqual(P.keyboardBounds(legacy),expected);
+  const invalidRecorded={...legacy,recordingBounds:{left:0,top:0,right:Infinity,bottom:100}};
+  assert.deepEqual(P.keyboardBounds(invalidRecorded),expected);
+  const shiftedKeys={keys:[{x:120,y:250,w:30,h:20},{x:150,y:270,w:40,h:30}]};
+  assert.deepEqual(P.keyboardBounds(shiftedKeys),{left:120,top:250,right:190,bottom:300});
+  assert.deepEqual(P.keyboardBounds({left:10,top:20,pitchPx:10}),{left:10,top:20,right:160,bottom:75});
+  assert.deepEqual(P.keyboardBounds({...legacy,recordingBounds:{left:1,top:2,right:3,bottom:4}}),{left:1,top:2,right:3,bottom:4});
+  for(const bad of [{},{keys:[]},{left:0,top:0,pitchPx:NaN},{recordingBounds:{left:0,top:0,right:0,bottom:5}}])
+    assert.equal(P.keyboardBounds(bad),null);
+  assert.equal(P.withinKeyboard(legacy,{x:expected.left,y:expected.top}),true);
+  assert.equal(P.withinKeyboard(legacy,{x:expected.right,y:expected.top}),false);
+  assert.equal(P.withinKeyboard(legacy,{x:expected.left,y:expected.bottom}),false);
+  for(const point of [{x:NaN,y:0},{x:100,y:Infinity},{x:'100',y:10},{x:100}]) assert.equal(P.withinKeyboard(legacy,point),false);
+  assert.equal(P.withinKeyboard({}, {x:0,y:0}),false);
+});
+test('historical strokes reject outside starts and invalid samples without truncating admitted gestures',()=>{
+  const geometry={mmPerPx:1,keys:[{x:100,y:200,w:200,h:200}]};
+  const events=[];
+  const event=(type,t,id,x,y)=>events.push({type,t,id,x,y});
+  event('down',0,1,150,800);event('move',300,1,150,250);event('up',600,1,160,250);
+  event('down',700,2,150,250);event('move',1000,2,150,800);event('up',1300,2,150,900);
+  event('down',1400,3,300,250);event('up',2000,3,200,250);
+  event('down',2100,4,150,250);event('down',2200,4,150,800);event('up',2800,4,160,250);
+  event('down',2900,5,NaN,250);event('up',3500,5,150,250);
+  event('down',3600,6,150,250);event('move',3800,6,Infinity,250);event('up',4200,6,170,250);
+  const trial={paragraph:{geometry,phases:[{name:'typing',t:0,sentence:0}]},touch:{events},metrics:{touch_coverage_intervals:[[0,5000]]}};
+  const found=P.strokes(trial);
+  assert.equal(found.length,1);
+  assert.equal(found[0].id,2);
+  assert.equal(found[0].durationMs,600);
+  assert.equal(found[0].mm,650);
+  assert.deepEqual(found[0].points.map(e=>e.y),[250,800,900]);
+  assert.equal(events.length,16,'raw touch samples are retained');
 });
 test('sentence timings exclude the rest and first character includes corrected mistakes',()=>{
   const sentences=[{index:0,prompt:'ab',text:'ab',cueMs:100,submittedMs:600},{index:1,prompt:'cd',text:'cd',cueMs:4100,submittedMs:4800}];
@@ -53,14 +91,14 @@ function lab(code,source=['A','B'].includes(code)?'browser':'native',journalKeyb
     focus(){} append(...nodes){this.children.push(...nodes);this.textContent=(this.textContent||'')+nodes.map(n=>n.textContent||'').join('');}
     replaceChildren(...nodes){this.children=[];this.textContent='';this.append(...nodes);} remove(){} reportValidity(){return true;}
     addEventListener(name,fn){(this.events[name]??=[]).push(fn);}
-    getContext(){return {fillRect(){},strokeRect(){},beginPath(){},arc(){},fill(){},stroke(){},moveTo(){},lineTo(){},fillText(){}};}
+    getContext(){return {fillRect(){},strokeRect(){},beginPath(){},arc(){},fill(){},stroke(){},moveTo(){},lineTo(){},fillText(){},save(){},restore(){},rect(){},clip(){}};}
     setRangeText(str,start,end){this.value=this.value.slice(0,start)+str+this.value.slice(end);this.selectionStart=this.selectionEnd=start+str.length;}
   }
   const document=new Element();
   document.body=new Element();document.createElement=()=>new Element();document.createDocumentFragment=document.createElement;
   for(const match of html.matchAll(/\bid="([^"]+)"/g)) elements.set(match[1],new Element());
   document.getElementById=id=>elements.get(id);
-  for(const [id,value] of Object.entries({protocol:'paragraph',convSource:source,studyCondition:code,mapCondition:code,mapKind:'measured',paragraphCount:'1',pitchMm:'19.5',participant:'P1',block:'1',trialKind:'measured',language:'en',restSeconds:'3',idleSeconds:'2',touchThreshold:'300'})) elements.get(id).value=value;
+  for(const [id,value] of Object.entries({protocol:'paragraph',convSource:source,studyCondition:code,mapCondition:code,mapKind:'measured',paragraphCount:'1',pitchMm:'19.5',participant:'P1',block:'1',trialKind:'measured',language:'en',idleSeconds:'2',touchThreshold:'300'})) elements.get(id).value=value;
   const ctx=vm.createContext({document,console,Intl,window:null,Element,performance:{now:()=>ctx.clockOffset+ctx.clock,timeOrigin:100000},
     sensorKeyboard:journalKeyboard ?? (source==='native' && ['A','B'].includes(code)?'ConvBoard':'TapBoard+'),clock:0,clockOffset:0,Date:class extends Date {static now(){return 100000+ctx.clockOffset+ctx.clock;}},
     setInterval:(fn,ms)=>{timers.push({fn,ms});},setTimeout:fn=>{fn();},clearInterval(){},crypto:require('node:crypto').webcrypto,
@@ -83,11 +121,8 @@ function lab(code,source=['A','B'].includes(code)?'browser':'native',journalKeyb
        conv.win={closed:false,document:{fullscreenElement:{}},innerHeight:900};
        conv.settings=calibration();conv.geometry=P.geometry(1280,browserDisplayWidthMm,19.5,false);conv.journal=j;
        function tick(type,t,id=0,x=0,y=0){feed(type,t,id,x,y);if(pendingStart)timerTick();if(active){captureTouch(active,time());processStudyTouch();advanceStudyTimer(time());}}
-       // Complete the initial countdown with live heartbeats, then express test times from its end.
-       // Both clocks and sensor timestamps keep advancing monotonically across the rebasing.
-       function ready(){if(!pendingStart)return;const end=pendingStart.deadline-clockOffset;
-         while(clock<end)tick('heartbeat',Math.min(clock+1000,end));
-         clockOffset+=clock;clock=0;}
+       // Express test times from the immediate Start click without advancing either clock.
+       function ready(){if(active){clockOffset+=clock;clock=0;}}
        function typeChar(c){if(browserTrial(active))convKey(c,false,false,'keydown',4);
          else {$('typing').value+=c;commitText('insertText');}}
        `);
@@ -104,9 +139,7 @@ test('paragraph setup uses MacKenzie without a sentence editor and explains bloc
   assert.equal(run('active'),null);
   assert.equal(elements.has('widthMm'),false);assert.equal(elements.has('nativeWidth'),false);
   run("touchLink.handle={};$('start').onclick();$('begin').onclick()");
-  assert.equal(run('phase'),'countdown');assert.equal(elements.get('prompt').textContent,'');
-  assert.equal(run('active'),null);
-  run('ready()');
+  assert.equal(run('pendingStart'),null);
   assert.equal(run('active.paragraph.geometry.widthMm'),300);
   assert.equal(run('active.paragraph.geometry.widthPx'),1280);
   assert.equal(run('phase'),'typing');
@@ -114,7 +147,7 @@ test('paragraph setup uses MacKenzie without a sentence editor and explains bloc
 });
 test('single sentence logging starts with a visible prompt without a native keyboard',()=>{
   const {run,elements}=lab('C','native',null,false);
-  run("$('protocol').value='single';$('protocol').onchange();touchLink.handle=null;$('restSeconds').value='0';$('start').onclick();$('begin').onclick()");
+  run("$('protocol').value='single';$('protocol').onchange();touchLink.handle=null;$('start').onclick();$('begin').onclick()");
   assert.equal(run('phase'),'typing');
   assert.equal(elements.get('prompt').textContent,'my watch fell in the water');
   assert.equal(run('active.config.touchEnabled'),false);
@@ -143,7 +176,7 @@ test('condition changes retain the detected native keyboard while allowing film 
   run("$('protocol').value='single';$('protocol').onchange();$('condition').value='Tapboard+ · Overlay';$('condition').onchange()");
   assert.equal(elements.get('condition').value,'ConvBoard · 필름');
   assert.equal(elements.get('studyCondition').value,'B');
-  run("$('touchEnabled').checked=false;$('restSeconds').value='0';$('start').onclick();$('begin').onclick()");
+  run("$('touchEnabled').checked=false;$('start').onclick();$('begin').onclick()");
   assert.equal(run('active.condition'),'ConvBoard · 필름');
 });
 test('automatic keyboard selection ignores stale journals and never changes an in-progress trial',()=>{
@@ -176,11 +209,11 @@ test('browser ConvBoard remains accessible while native TapBoard is connected',(
   run("$('convSource').value='native';$('convSource').onchange()");
   assert.equal(elements.get('studyCondition').value,'D');
 });
-for(const [code,source] of [['A','browser'],['C','native']]) test(code+' waits indefinitely for participant Start before the full five-second preparation',()=>{
+for(const [code,source] of [['A','browser'],['C','native']]) test(code+' waits indefinitely and starts immediately at the participant click',()=>{
   const {run,elements}=lab(code,source,null,false);
   run("$('start').onclick()");
   assert.equal(run('phase'),'waiting');
-  assert.equal(run('pendingStart.deadline'),null);
+  assert.equal(run('pendingStart.paragraph.startCountdownMs'),0);
   assert.equal(run('active'),null);
   assert.equal(elements.get('begin').hidden,false);
   assert.equal(elements.get('begin').disabled,false);
@@ -188,26 +221,23 @@ for(const [code,source] of [['A','browser'],['C','native']]) test(code+' waits i
   assert.equal(elements.get('prompt').textContent,'');
   for(let t=1000;t<=12000;t+=1000) run(`tick('heartbeat',${t})`);
   assert.equal(run('phase'),'waiting');
-  assert.equal(run('pendingStart.deadline'),null);
+  assert.equal(run('pendingStart.paragraph.startCountdownMs'),0);
   assert.equal(run('snapshotRecords().length'),0);
   assert.equal(elements.get('elapsed').textContent,'00:00.0');
   run("$('begin').onclick()");
-  assert.equal(run('phase'),'countdown');
-  assert.equal(run('pendingStart.deadline'),17000);
-  assert.equal(elements.get('countdown').textContent,'5');
-  assert.equal(elements.get('begin').disabled,true);
-  run("tick('heartbeat',13000);$('begin').onclick()");
-  assert.equal(run('pendingStart.deadline'),17000);
-  for(let t=14000;t<=16000;t+=1000) run(`tick('heartbeat',${t})`);
-  run("tick('heartbeat',16999)");
-  assert.equal(run('active'),null);
-  run("tick('heartbeat',17000)");
   assert.equal(run('phase'),'typing');
-  assert.equal(run('active.startedUnix'),117000);
-  assert.equal(run('active.participantStartMs'),-5000);
+  assert.equal(run('pendingStart'),null);
+  assert.equal(elements.get('countdown').textContent,'');
+  assert.equal(elements.get('begin').disabled,true);
+  assert.equal(run('active.startedUnix'),112000);
+  assert.equal(run('active.participantStartMs'),0);
   assert.equal(run('active.cueMs'),0);
   assert.equal(run('summary(active,time()).duration_ms'),0);
-  assert.equal(run('summary(active,time()).task_duration_ms'),5000);
+  assert.equal(run('summary(active,time()).task_duration_ms'),0);
+  assert.equal(elements.get('prompt').textContent,FIRST_PHRASE);
+  run("tick('heartbeat',13000);$('begin').onclick();$('start').onclick()");
+  assert.equal(run('active.startedUnix'),112000);
+  assert.equal(run('active.participantStartMs'),0);
   assert.equal(run("active.events.filter(e=>e.type==='participant_start').length"),1);
   assert.equal(run("active.events.find(e=>e.type==='participant_start').utc"),new Date(112000).toISOString());
 });
@@ -227,7 +257,7 @@ test('canceling while waiting for participant Start restores practice without a 
   assert.equal(elements.get('settings').disabled,false);
   run("$('start').onclick();tick('heartbeat',2000)");
   assert.equal(run('phase'),'waiting');
-  assert.equal(run('pendingStart.deadline'),null);
+  assert.equal(run('pendingStart.paragraph.startCountdownMs'),0);
   run("$('begin').onclick();ready()");
   assert.equal(run('phase'),'typing');
   assert.equal(run('active.trial'),1);
@@ -243,33 +273,23 @@ test('changing the native source during participant waiting cannot start recordi
   assert.match(elements.get('cueText').textContent,/연결/);
 });
 
-test('the five-second timer starts recording exactly at the cue and excludes preparation input and touch',()=>{
+test('Start records immediately at the cue and excludes earlier waiting input and touch',()=>{
   const {run,elements}=lab('C','native',null,false);
-  run("$('start').onclick();$('begin').onclick()");
-  assert.equal(elements.get('countdown').textContent,'5');
+  run("$('start').onclick()");
+  assert.equal(elements.get('countdown').textContent,'');
   assert.equal(elements.get('typing').disabled,true);
   assert.equal(elements.get('settings').disabled,true);
   assert.equal(elements.get('abort').disabled,false);
   assert.equal(run('active'),null);
   assert.equal(run('snapshotRecords().length'),0);
   run("tick('down',100,1);tick('up',200,1);logEvent('keydown',{key:'x'});$('nextPrompt').onclick()");
-  for(let seconds=1;seconds<=4;seconds++) {
-    run(`tick('heartbeat',${seconds*1000})`);
-    assert.equal(elements.get('countdown').textContent,String(5-seconds));
-    assert.equal(run('active'),null);
-    assert.equal(elements.get('prompt').textContent,'');
-  }
-  run("tick('heartbeat',4999);$('start').onclick();$('begin').onclick()");
-  assert.equal(run('phase'),'countdown');
-  assert.equal(run('pendingStart.deadline'),5000);
-  assert.equal(run('snapshotRecords().length'),0);
-  run("tick('heartbeat',5000)");
+  run("tick('heartbeat',1000);$('begin').onclick()");
   assert.equal(run('phase'),'typing');
   assert.equal(run('pendingStart'),null);
   assert.equal(elements.get('prompt').textContent,FIRST_PHRASE);
   assert.equal(elements.get('typing').disabled,false);
   assert.equal(elements.get('countdown').textContent,'');
-  assert.equal(run('active.startedUnix'),105000);
+  assert.equal(run('active.startedUnix'),101000);
   assert.equal(run('active.cueMs'),0);
   assert.equal(run('active.paragraph.phases[0].name'),'typing');
   assert.equal(run('active.paragraph.phases[0].t'),0);
@@ -277,25 +297,26 @@ test('the five-second timer starts recording exactly at the cue and excludes pre
   assert.equal(run('active.paragraph.home.length'),0);
   assert.equal(run('active.rests.length'),0);
   assert.equal(run("active.events.filter(e=>e.type!=='participant_start').every(e=>e.t>=0)"),true);
-  assert.equal(run('active.participantStartMs'),-5000);
-  assert.equal(run("active.events.find(e=>e.type==='participant_start').t"),-5000);
-  assert.equal(run("active.events.find(e=>e.type==='participant_start').utc"),new Date(100000).toISOString());
+  assert.equal(run('active.participantStartMs'),0);
+  assert.equal(run('active.paragraph.startCountdownMs'),0);
+  assert.equal(run("active.events.find(e=>e.type==='participant_start').t"),0);
+  assert.equal(run("active.events.find(e=>e.type==='participant_start').utc"),new Date(101000).toISOString());
   assert.equal(run("active.events.some(e=>e.type==='keydown'||e.type==='home_pair')"),false);
-  run(`tick('down',5020,2);clock=5025;
+  run(`tick('down',1020,2);clock=1025;
     for(const handler of $('typing').events.keydown)handler({key:'a',code:'KeyA',repeat:false});
-    typeChar('a');tick('up',5100,2);tick('heartbeat',5150)`);
+    typeChar('a');tick('up',1100,2);tick('heartbeat',1150)`);
   assert.equal(run('summary(active,time()).first_key_after_cue_ms'),25);
   assert.equal(run('summary(active,time()).first_text_after_cue_ms'),25);
   assert.equal(run('summary(active,time()).duration_ms'),150);
-  assert.equal(run('summary(active,time()).task_duration_ms'),5150);
-  assert.equal(run('summary(active,time()).first_key_after_participant_start_ms'),5025);
+  assert.equal(run('summary(active,time()).task_duration_ms'),150);
+  assert.equal(run('summary(active,time()).first_key_after_participant_start_ms'),25);
   assert.equal(run('active.touch.seed.length'),0);
   assert.equal(run("active.touch.events.filter(e=>['down','up'].includes(e.type)).every(e=>e.id===2 && e.t>=0)"),true);
 });
 
-test('the countdown never waits for F/J contacts or for a contact release',()=>{
+test('Start never waits for F/J contacts or for a contact release',()=>{
   const {run}=lab('C','native',null,false);
-  run("$('start').onclick();$('begin').onclick();tick('down',100,7);ready()");
+  run("$('start').onclick();tick('down',100,7);tick('heartbeat',200);$('begin').onclick();ready()");
   assert.equal(run('phase'),'typing');
   assert.equal(run('active.touch.seed.length'),1);
   assert.equal(run('active.paragraph.home.length'),0);
@@ -304,9 +325,26 @@ test('the countdown never waits for F/J contacts or for a contact release',()=>{
   assert.equal(run('active.paragraph.failure'),undefined);
 });
 
-test('canceling and restarting preparation creates no empty trial and resets the full countdown',async()=>{
+test('exports preserve historical preparation timing while new trials have no delay',()=>{
+  const {run}=lab('C','native');
+  run(`tick('heartbeat',100);
+    const previous=JSON.parse(JSON.stringify(active));
+    previous.id='historical-preparation';previous.status='completed';previous.endMs=100;
+    previous.paragraph.startCountdownMs=5000;previous.participantStartMs=-5000;
+    previous.events.find(e=>e.type==='participant_start').t=-5000;
+    previous.metrics=summary(previous,100);records.push(previous);
+    let exported;download=(name,content)=>exported=JSON.parse(content);exportData('json');`);
+  assert.equal(run('exported.trials[0].paragraph.startCountdownMs'),5000);
+  assert.equal(run('exported.trials[0].participantStartMs'),-5000);
+  assert.equal(run('exported.trials[0].metrics.task_duration_ms'),5100);
+  assert.equal(run('exported.trials[1].paragraph.startCountdownMs'),0);
+  assert.equal(run('exported.trials[1].participantStartMs'),0);
+  assert.equal(run('exported.trials[1].metrics.task_duration_ms'),100);
+});
+
+test('canceling and restarting the participant wait creates no empty trial',async()=>{
   const {run,elements}=lab('A','browser',null,false);
-  run("$('start').onclick();$('begin').onclick();tick('heartbeat',1000)");
+  run("$('start').onclick();tick('heartbeat',1000)");
   await run("$('abort').onclick()");
   assert.equal(run('pendingStart'),null);
   assert.equal(run('active'),null);
@@ -316,18 +354,16 @@ test('canceling and restarting preparation creates no empty trial and resets the
   assert.equal(run('conv.typing'),true);
   assert.equal(elements.get('typing').disabled,false);
   assert.equal(elements.get('settings').disabled,false);
-  run("$('start').onclick();$('begin').onclick();tick('heartbeat',2000);tick('heartbeat',3000);tick('heartbeat',4000);tick('heartbeat',5000)");
-  assert.equal(run('phase'),'countdown');
-  assert.equal(elements.get('countdown').textContent,'1');
-  run("tick('heartbeat',6000)");
+  run("$('start').onclick();tick('heartbeat',2000);$('begin').onclick()");
   assert.equal(run('phase'),'typing');
-  assert.equal(run('active.startedUnix'),106000);
+  assert.equal(elements.get('countdown').textContent,'');
+  assert.equal(run('active.startedUnix'),102000);
   assert.equal(run('active.trial'),1);
 });
 
-test('a hidden countdown is canceled without recording or starting when the tab returns',()=>{
+test('a hidden participant wait is canceled without recording or starting when the tab returns',()=>{
   const {run,elements}=lab('C','native',null,false);
-  run("$('start').onclick();$('begin').onclick();tick('heartbeat',1000);document.hidden=true;document.events.visibilitychange.forEach(fn=>fn())");
+  run("$('start').onclick();tick('heartbeat',1000);document.hidden=true;document.events.visibilitychange.forEach(fn=>fn())");
   assert.equal(run('pendingStart'),null);
   assert.equal(run('records.length'),0);
   assert.equal(elements.get('typing').disabled,false);
@@ -336,22 +372,31 @@ test('a hidden countdown is canceled without recording or starting when the tab 
   assert.equal(run('active'),null);
 });
 
-test('a disconnected or changed native source cannot start a trial at the end of preparation',()=>{
-  for(const mutation of ['touchLink.handle=null','j.meta.sessionId="changed"']) {
+test('Start rechecks visibility even before a visibility-change callback runs',()=>{
+  const {run,elements}=lab('C','native',null,false);
+  run("$('start').onclick();document.hidden=true;$('begin').onclick()");
+  assert.equal(run('active'),null);
+  assert.equal(run('pendingStart'),null);
+  assert.equal(run('records.length'),0);
+  assert.match(elements.get('cueText').textContent,/숨겨져/);
+});
+
+test('a disconnected, stale or changed native source cannot start a trial on Start',()=>{
+  for(const mutation of ['touchLink.handle=null','j.meta.sessionId="changed"','clock=5000','j.integrityFault=true',"feed('end',1001)"]) {
     const {run,elements}=lab('C','native',null,false);
-    run("$('start').onclick();$('begin').onclick();tick('heartbeat',1000);tick('heartbeat',2000);tick('heartbeat',3000);tick('heartbeat',4000)");
-    run(`${mutation};tick('heartbeat',5000)`);
-    assert.equal(run('active'),null);
+    run("$('start').onclick();tick('heartbeat',1000)");
+    run(`${mutation};$('begin').onclick()`);
+    assert.equal(run('active===null'),true,mutation);
     assert.equal(run('pendingStart'),null);
     assert.equal(run('records.length'),0);
     assert.equal(elements.get('settings').disabled,false);
-    assert.match(elements.get('cueText').textContent,/연결/);
+    assert.ok(elements.get('cueText').textContent.length>0);
   }
 });
 
-test('a browser keyboard resize or touch failure cancels preparation without a partial trial',()=>{
+test('a browser keyboard resize or touch failure cancels waiting without a partial trial',()=>{
   const {run,elements}=lab('A','browser',null,false);
-  run("$('start').onclick();$('begin').onclick();studyFault('ConvBoard 화면 크기가 바뀌었습니다.')");
+  run("$('start').onclick();studyFault('ConvBoard 화면 크기가 바뀌었습니다.')");
   assert.equal(run('pendingStart'),null);
   assert.equal(run('active'),null);
   assert.equal(run('records.length'),0);
@@ -390,15 +435,15 @@ test('paragraph practice accepts input without a sensor and starts a clean recor
   assert.equal(run('active'),null);
   assert.equal(elements.get('typing').disabled,false);
   assert.equal(elements.get('typing').value,'practice only');
-  run("touchLink.handle={};$('start').onclick();$('begin').onclick()");
-  assert.equal(run('phase'),'countdown');
+  run("touchLink.handle={};$('start').onclick()");
+  assert.equal(run('phase'),'waiting');
   assert.equal(run('active'),null);
   assert.equal(run('pendingStart.paragraph.sentences[0].prompt'),FIRST_PHRASE);
   assert.equal(run('records.length'),0);
   assert.equal(elements.get('typing').value,'');
   assert.equal(elements.get('typing').disabled,true);
   assert.equal(elements.get('nextPrompt').hidden,true);
-  run('ready()');
+  run("$('begin').onclick()");
   assert.equal(run('phase'),'typing');
   assert.equal(run('active.text'),'');
   assert.equal(run("active.events.some(e=>e.type==='input'||e.type==='text_commit')"),false);
@@ -423,7 +468,7 @@ test('practice follows all 500 MacKenzie phrases and wraps after the final phras
   assert.equal(elements.get('typing').disabled,false);
   assert.equal(run('records.length'),0);
 });
-test('browser ConvBoard can practice before logging and stops typing during the countdown',()=>{
+test('browser ConvBoard can practice before logging and stops typing while waiting for Start',()=>{
   const {run,elements}=lab('A','browser',null,false);
   assert.equal(run('conv.typing'),true);
   run("for(const key of mackenziePhrases[0]) convKey(key===' '?'Space':key,false,false,'keydown',1)");
@@ -436,12 +481,12 @@ test('browser ConvBoard can practice before logging and stops typing during the 
   assert.equal(elements.get('prompt').textContent,SECOND_PHRASE);
   run("convKey('c',false,false,'keydown',4);convKey('Enter',false,false,'keydown',5)");
   assert.equal(elements.get('prompt').textContent,THIRD_PHRASE);
-  run("$('start').onclick();$('begin').onclick();convKey('x',false,false,'keydown',6)");
-  assert.equal(run('phase'),'countdown');
+  run("$('start').onclick();convKey('x',false,false,'keydown',6)");
+  assert.equal(run('phase'),'waiting');
   assert.equal(run('conv.typing'),false);
   assert.equal(run('active'),null);
   assert.equal(elements.get('typing').value,'');
-  run("ready();convKey('a',false,false,'keydown',7)");
+  run("$('begin').onclick();convKey('a',false,false,'keydown',7)");
   assert.equal(run('conv.typing'),true);
   assert.equal(run('active.text'),'a');
 });
@@ -574,7 +619,7 @@ test('missing physical calibration blocks a new paragraph without guessing a mon
     assert.match(elements.get('displayCalibration').textContent,/자동 감지/);
   }
 });
-for(const code of ['A','B','C','D'])test(code+' standalone paragraph from countdown to typing, maps and export',async()=>{
+for(const code of ['A','B','C','D'])test(code+' standalone paragraph from Start to typing, maps and export',async()=>{
   const {run,elements}=lab(code);
   assert.equal(run('phase'),'typing');assert.equal(run('active.paragraph.home.length'),0);
   run("tick('heartbeat',300);clock=330;typeChar('a');clock=370;typeChar('b')");
@@ -706,14 +751,14 @@ test('the served standalone uses the direct feed to start, show a sentence and d
   await run(`delete touchLink.poll;touchLink.journal=new TapTouch.Journal();
     let reply={session:j.meta,seed:[],heartbeat:j.heartbeat,cursor:j.lastSeq};
     window.fetch=async()=>({ok:true,json:async()=>reply});touchLink.poll()`);
-  run("$('start').onclick();$('begin').onclick()");assert.equal(run('phase'),'countdown');
+  run("$('start').onclick();$('begin').onclick()");assert.equal(run('phase'),'typing');
   async function batch(events,at) {
     await run(`clock=${at};reply={events:${JSON.stringify(events)}.map(([type,t,id=0],i)=>({type,t,id,seq:touchLink.journal.lastSeq+i+1,
         keyType:'TAPPER',x:530+id*80,y:290,...(type==='heartbeat'?{wallUnixMs:100000+t}:{})}))};
       touchLink.poll()`);
     run("timerTick();if(active){captureTouch(active,time());processStudyTouch()}");
   }
-  for(let t=1000;t<=5000;t+=1000) await batch([['heartbeat',t]],t);
+  await batch([['heartbeat',100]],100);
   assert.equal(run('phase'),'typing');assert.equal(elements.get('prompt').textContent,FIRST_PHRASE);
   await run("reply={session:{...j.meta,sessionId:'other'},seed:[],cursor:0,heartbeat:null};touchLink.poll()");
   run("captureTouch(active,time());processStudyTouch()");
@@ -725,7 +770,7 @@ function firstParagraph(run) {
   run("clock=3350;typeChar('c');tick('heartbeat',3400);submitSentence();tick('heartbeat',4400);tick('heartbeat',5400);tick('heartbeat',6400)");
   run("clock=6450;typeChar('e');tick('heartbeat',6500);submitSentence()");
 }
-test('two paragraphs record only after each five-second countdown and advance MacKenzie phrases',async()=>{
+test('each paragraph starts immediately on its Start click and advances MacKenzie phrases',async()=>{
   const {run,elements}=lab('C','native',null,false);
   run("$('paragraphCount').value='2';$('paragraphCount').onchange();$('start').onclick();$('begin').onclick();ready()");
   assert.equal(run('active.paragraph.count'),2);assert.equal(run('active.paragraph.number'),1);
@@ -734,33 +779,29 @@ test('two paragraphs record only after each five-second countdown and advance Ma
   assert.equal(run('records.length'),1);assert.equal(run('records[0].status'),'completed');
   assert.equal(run('active'),null);
   assert.equal(run('pendingStart.paragraph.number'),2);assert.equal(run('phase'),'waiting');
-  assert.equal(run('pendingStart.deadline'),null);
+  assert.equal(run('pendingStart.paragraph.startCountdownMs'),0);
   assert.equal(elements.get('elapsed').textContent,'00:00.0');
   run("tick('heartbeat',7500);tick('heartbeat',8500)");
   assert.equal(run('phase'),'waiting');
   assert.equal(run('active'),null);
   assert.equal(elements.get('elapsed').textContent,'00:00.0');
   run("$('begin').onclick()");
-  assert.equal(run('phase'),'countdown');
-  assert.match(elements.get('cueText').textContent,/손/);
-  assert.equal(elements.get('typing').disabled,true);
-  run("tick('heartbeat',9500);tick('heartbeat',10500);tick('heartbeat',11500);tick('heartbeat',12500);tick('heartbeat',13499)");
-  assert.equal(run('phase'),'countdown');
-  assert.equal(run('active'),null);
-  run("tick('heartbeat',13500)");
   assert.equal(run('phase'),'typing');
+  assert.equal(elements.get('typing').disabled,false);
+  assert.equal(elements.get('countdown').textContent,'');
   assert.equal(elements.get('prompt').textContent,'breathing is difficult');
   assert.equal(run('active.cueMs'),0);
-  run("clock=13650;typeChar('x');tick('heartbeat',13700);submitSentence();tick('heartbeat',14700);tick('heartbeat',15700);tick('heartbeat',16700)");
-  run("clock=16750;typeChar('y');tick('heartbeat',16800);submitSentence();tick('heartbeat',17800);tick('heartbeat',18800);tick('heartbeat',19800)");
-  run("clock=19850;typeChar('z');tick('heartbeat',19900);submitSentence()");
+  assert.equal(run('active.participantStartMs'),0);
+  run("clock=8650;typeChar('x');tick('heartbeat',8700);submitSentence();tick('heartbeat',9700);tick('heartbeat',10700);tick('heartbeat',11700)");
+  run("clock=11750;typeChar('y');tick('heartbeat',11800);submitSentence();tick('heartbeat',12800);tick('heartbeat',13800);tick('heartbeat',14800)");
+  run("clock=14850;typeChar('z');tick('heartbeat',14900);submitSentence()");
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(run('active'),null);assert.equal(run('records.length'),2);assert.equal(run('studyRun'),null);
   assert.equal(run('records[0].paragraph.runId'),run('records[1].paragraph.runId'));
   assert.equal(run('records[1].paragraph.sentences.length'),3);
-  assert.equal(run('records[1].startedUnix-records[0].startedUnix-records[0].endMs'),7000);
+  assert.equal(run('records[1].startedUnix-records[0].startedUnix-records[0].endMs'),2000);
   assert.equal(run('records[1].rests.some(r=>r.kind==="inter_paragraph")'),false);
-  assert.equal(run('records[1].paragraph.startCountdownMs'),5000);
+  assert.equal(run('records[1].paragraph.startCountdownMs'),0);
   assert.equal(run('records[1].metrics.touch_quality'),'complete');
   run("let exported;download=(name,content)=>exported=content;exportData('json')");
   const exported=JSON.parse(run('exported'));

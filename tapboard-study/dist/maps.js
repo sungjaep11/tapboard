@@ -15,11 +15,17 @@ function renderMaps() {
     $('mapStatus').textContent='선택한 조건과 측정 구분에 완료된 기록이 없습니다.'+note;
     return;
   }
-  const plots=valid.map(r=>({g:r.paragraph.geometry,home:r.paragraph.home,strokes:TapParagraph.strokes(r)}));
+  const plots=valid.map(r=>({g:r.paragraph.geometry,
+    home:r.paragraph.home.filter(p=>TapParagraph.withinKeyboard(r.paragraph.geometry,p)),strokes:TapParagraph.strokes(r)}));
+  const excludedHome=valid.reduce((n,r)=>n+r.paragraph.home.length,0)-plots.reduce((n,p)=>n+p.home.length,0);
+  const excludedContacts=valid.reduce((n,r)=>n+(r.touch?.events||[]).filter(e=>e.type==='down' &&
+    TapParagraph.phaseAt(r.paragraph.phases,e.t).name==='typing' && !TapParagraph.withinKeyboard(r.paragraph.geometry,e)).length,0);
+  const boundaryNote=(excludedContacts?' · 영역 밖 시작 접촉 '+excludedContacts+'회 제외':'')+
+    (excludedHome?' · 영역 밖 최초 접촉점 '+excludedHome+'개 제외':'');
   const count=plots.reduce((n,p)=>n+p.strokes.length,0);
   const hasHome=plots.some(p=>p.home.length);
   for(const name of ['homeMapTitle','homeMap','saveHome']) $(name).hidden=!hasHome;
-  $('mapStatus').textContent=valid.length+'문단 · 탐색 '+count+'회'+(hasHome?' · 이전 홈키 기록: 왼쪽 검지(파랑), 오른쪽 검지(주황)':'')+note;
+  $('mapStatus').textContent=valid.length+'문단 · 탐색 '+count+'회 · 키보드 영역만 표시'+(hasHome?' · 이전 홈키 기록: 왼쪽 검지(파랑), 오른쪽 검지(주황)':'')+boundaryNote+note;
   const title=code+' · '+condition.keyboard+' · '+(condition.surface==='film'?'필름':'맨유리');
   if(hasHome) drawStudyMap($('homeMap'),plots,'home',title);
   drawStudyMap($('strokeMap'),plots,'stroke',title);
@@ -28,9 +34,12 @@ function drawStudyMap(canvas,plots,kind,title) {
   const ctx=canvas.getContext('2d');
   let minX=0,minY=0,maxX=15,maxY=5.5;
   const units=(p,g)=>[(p.x-g.left)/g.pitchPx,(p.y-g.top)/g.pitchPx];
+  // Fit only recorded keyboard layouts. A palm or an admitted finger moving
+  // below the board must not expand the viewport and shrink the keyboard.
   for(const plot of plots) {
-    const paths=kind==='home'?[plot.home]:plot.strokes.map(s=>s.points);
-    for(const path of paths) for(const p of path) {
+    const b=TapParagraph.keyboardBounds(plot.g);
+    if(!b) continue;
+    for(const p of [{x:b.left,y:b.top},{x:b.right,y:b.bottom}]) {
       const [x,y]=units(p,plot.g);
       minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
     }
@@ -50,7 +59,12 @@ function drawStudyMap(canvas,plots,kind,title) {
     ctx.fillStyle='#35464d';ctx.fillText(k.label,x+w/2,y+h/2+4);
   }
   for(const plot of plots) {
+    const b=TapParagraph.keyboardBounds(plot.g);
+    if(!b) continue;
+    const [left,top]=screen({x:b.left,y:b.top},plot.g),[right,bottom]=screen({x:b.right,y:b.bottom},plot.g);
+    ctx.save();ctx.beginPath();ctx.rect(left,top,right-left,bottom-top);ctx.clip();
     if(kind==='home') for(const p of plot.home) {
+      if(!TapParagraph.withinKeyboard(plot.g,p)) continue;
       ctx.fillStyle=p.target==='f'?'rgba(19,97,198,.65)':'rgba(209,89,15,.65)';
       ctx.beginPath();ctx.arc(...screen(p,plot.g),4,0,Math.PI*2);ctx.fill();
     }
@@ -59,5 +73,6 @@ function drawStudyMap(canvas,plots,kind,title) {
       s.points.forEach((p,i)=>{const xy=screen(p,plot.g);if(i===0)ctx.moveTo(...xy);else ctx.lineTo(...xy);});
       ctx.stroke();
     }
+    ctx.restore();
   }
 }

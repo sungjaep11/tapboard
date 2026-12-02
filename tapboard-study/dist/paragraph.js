@@ -109,9 +109,26 @@ function geometry(widthPx, widthMm, pitchMm, native, recordedPitchPx=null) {
     coordinateSpace:native?'KeyArea client pixels':'ConvBoard CSS pixels',
     recordingBounds:{left,top:0,right:left+px(15),bottom:px(5.5)},keys};
 }
+function keyboardBounds(g) {
+  const valid=b=>b && [b.left,b.top,b.right,b.bottom].every(Number.isFinite) && b.right>b.left && b.bottom>b.top;
+  if(valid(g?.recordingBounds)) return g.recordingBounds;
+  // Historical records predate recordingBounds. Use their stored key layout,
+  // never the current display size or browser DPI, to recover the visible area.
+  const keys=g?.keys;
+  if(Array.isArray(keys) && keys.length && keys.every(k=>[k.x,k.y,k.w,k.h].every(Number.isFinite) && k.w>0 && k.h>0)) {
+    const b={left:Math.min(...keys.map(k=>k.x)),top:Math.min(...keys.map(k=>k.y)),
+      right:Math.max(...keys.map(k=>k.x+k.w)),bottom:Math.max(...keys.map(k=>k.y+k.h))};
+    if(valid(b)) return b;
+  }
+  if(g && [g.left,g.top,g.pitchPx].every(Number.isFinite) && g.pitchPx>0) {
+    const b={left:g.left,top:g.top,right:g.left+15*g.pitchPx,bottom:g.top+5.5*g.pitchPx};
+    if(valid(b)) return b;
+  }
+  return null;
+}
 const withinKeyboard = (g,p) => {
-  const b=g.recordingBounds;
-  return p.x>=b.left && p.x<b.right && p.y>=b.top && p.y<b.bottom;
+  const b=keyboardBounds(g);
+  return !!b && Number.isFinite(p?.x) && Number.isFinite(p?.y) && p.x>=b.left && p.x<b.right && p.y>=b.top && p.y<b.bottom;
 };
 const hit = (g,p) => g.keys.find(k => p.x>=k.x && p.x<k.x+k.w && p.y>=k.y && p.y<k.y+k.h);
 function homePoints(events,g) {
@@ -127,17 +144,19 @@ function phaseAt(phases,t) {
   return {name:'before',sentence:null};
 }
 // Use the complete down..up path of a single contact within one sentence.
-// A contact that began in a rest or crosses a boundary never counts as exploration.
+// A contact that began outside the keyboard, in a rest, or crosses a phase
+// boundary never counts as exploration. Retain the full admitted path for export.
 function strokes(trial) {
   const p=trial.paragraph, pending=new Map(), found=[];
   const coverage=trial.metrics?.touch_coverage_intervals ?? [];
   for(const e of trial.touch?.events || []) {
     if (['reset','end','gap','NATIVE_ERROR'].includes(e.type)) pending.clear();
     if (!['down','move','up'].includes(e.type)) continue;
+    if(!Number.isFinite(e.x) || !Number.isFinite(e.y)) {pending.delete(e.id);continue;}
     const phase=phaseAt(p.phases,e.t);
     if(e.type==='down') {
       pending.delete(e.id);
-      if(phase.name==='typing') pending.set(e.id,{sentence:phase.sentence,id:e.id,points:[e],mm:0});
+      if(phase.name==='typing' && withinKeyboard(p.geometry,e)) pending.set(e.id,{sentence:phase.sentence,id:e.id,points:[e],mm:0});
       continue;
     }
     const s=pending.get(e.id);
@@ -174,7 +193,7 @@ function sentenceMetrics(trial, M) {
       ...m};
   });
 }
-const api={conditions,geometry,homePoints,phaseAt,strokes,strokeSummary,sentenceMetrics,hit,withinKeyboard,restMs,minDurationMs,minPathMm};
+const api={conditions,geometry,homePoints,phaseAt,strokes,strokeSummary,sentenceMetrics,hit,keyboardBounds,withinKeyboard,restMs,minDurationMs,minPathMm};
 root.TapParagraph=api;
 if(typeof module!=='undefined') module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

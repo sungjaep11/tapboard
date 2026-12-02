@@ -42,6 +42,7 @@ namespace TapBoard
         private readonly WindowsKeyboardOutput output=new WindowsKeyboardOutput();
         private readonly WindowProc callback;
         private readonly NativeBackBuffer backBuffer=new NativeBackBuffer();
+        private readonly WindowsPointerInput pointerInput=new WindowsPointerInput();
         private readonly Dictionary<Key,KeyAppearance> appearances=new Dictionary<Key,KeyAppearance>();
         private sealed class KeyAppearance
         {
@@ -56,7 +57,7 @@ namespace TapBoard
         private int pitch,imePending;
         private volatile bool korean;
         private bool displayedKorean,caps,physicalShift;
-        private bool audioWarning,filterWarning,logWarning;
+        private bool audioWarning,filterWarning,logWarning,legacyTouch;
         private Exception callbackError;
         private static readonly IntPtr zero=IntPtr.Zero;
 
@@ -105,7 +106,11 @@ namespace TapBoard
             hwnd=CreateWindowEx(0x08000008,wc.className,KeyboardName,0x80000000,
                 screen.X,screen.Y,screen.Width,screen.Height,zero,zero,instance,zero);
             Require(hwnd!=zero,"키보드 창 생성 실패");
-            Require(WindowsTouchInput.RegisterTouchWindow(hwnd,WindowsTouchInput.WantPalm),"멀티터치 등록 실패");
+            // Handle touch pointers ourselves on Windows 8+ instead of letting
+            // DefWindowProc promote the primary contact to mouse input.
+            legacyTouch=!WindowsPointerInput.IsSupported;
+            if(legacyTouch)
+                Require(WindowsTouchInput.RegisterTouchWindow(hwnd,WindowsTouchInput.WantPalm),"멀티터치 등록 실패");
             TouchGestureSettings.Apply(hwnd);
             font=CreateFont(-Math.Max(10,(int)(pitch*.22)),0,0,0,400,0,0,0,1,0,0,5,0,"Malgun Gothic");
             input.Diagnostics.StartExperiment(KeyboardName,screen.Width,pitch,mm,KeyboardLayout.RecordingBounds(pitch,screen.Width));
@@ -125,18 +130,22 @@ namespace TapBoard
             try
             {
                 IntPtr result;
+                if(pointerInput.HandleMessage(window,(int)message,w,l,ProcessTouchInputs,CancelPointerContacts,out result)) return result;
                 if(TouchGestureSettings.HandleMessage(window,(int)message,out result)) return result;
                 switch(message)
                 {
                     case 0x21: return new IntPtr(3); // MA_NOACTIVATE
                     case 0x14: return new IntPtr(1); // WM_ERASEBKGND: the buffered frame includes the background.
                     case 0x0f: Paint(window);return zero;
-                    case WindowsTouchInput.Message: Touch(w,l);return zero;
+                    case WindowsTouchInput.Message:
+                        if(legacyTouch) Touch(w,l);else WindowsTouchInput.CloseTouchInputHandle(l);
+                        return zero;
                     case 0x113: if(w.ToInt64()==1) input.Repeat();else Refresh();return zero;
                     case 0x7e: throw new InvalidOperationException("디스플레이 구성이 변경되었습니다. 키보드 앱을 다시 실행하세요.");
                     case 0x10: DestroyWindow(window);return zero;
                     case 0x02:
-                        WindowsTouchInput.UnregisterTouchWindow(window);
+                        if(legacyTouch) WindowsTouchInput.UnregisterTouchWindow(window);
+                        pointerInput.Reset();
                         TouchGestureSettings.Remove(window);
                         hwnd=zero;PostQuitMessage(0);return zero;
                 }
@@ -156,32 +165,43 @@ namespace TapBoard
                 uint count=(uint)(w.ToInt64()&0xffff);
                 var samples=new WindowsTouchInput.NativeTouch[count];
                 Require(WindowsTouchInput.GetTouchInputInfo(packet,count,samples,Marshal.SizeOf(typeof(WindowsTouchInput.NativeTouch))),"터치 패킷 읽기 실패");
-                if(!Conventional)
-                    foreach(var s in samples)
-                        if((s.flags&WindowsTouchInput.Down)!=0)
-                            input.TrackKeyDown((int)s.id,(int)Math.Round(s.x/100.0)-screen.X,(int)Math.Round(s.y/100.0)-screen.Y);
-                bool redraw=false;
-                foreach(var s in samples)
-                {
-                    int id=(int)s.id;
-                    var pt=new Point((int)Math.Round(s.x/100.0)-screen.X,(int)Math.Round(s.y/100.0)-screen.Y);
-                    bool down=(s.flags&WindowsTouchInput.Down)!=0,up=(s.flags&WindowsTouchInput.Up)!=0;
-                    if(!down && !up && (s.flags&WindowsTouchInput.Move)==0) continue;
-                    if(Conventional && down) input.TrackKeyDown(id,pt.X,pt.Y);
-                    var key=input.GetContactKey(id);
-                    input.Diagnostics.Experiment?.Record(down?"down":up?"up":"move",id,pt.X,pt.Y,
-                        key==null?"BLANK":key.Definition.type.ToString(),s.time+";flags="+s.flags);
-                    if(down)
-                    {
-                        if(input.TouchDown(id,pt) && settings.TouchSoundEnabled) sound?.RequestTouch();
-                    }
-                    else input.DistributeEvent(up?KeyAreaEvent.RELEASE:KeyAreaEvent.MOVE,id,pt.X,pt.Y);
-                    if((s.flags&WindowsTouchInput.Primary)!=0 && (down||up)) mouse?.SetPrimaryTouch(down);
-                    if(down||up) redraw=true;
-                }
-                if(redraw) RefreshVisuals();
+                ProcessTouchInputs(samples);
             }
             finally {WindowsTouchInput.CloseTouchInputHandle(packet);}
+        }
+        private void ProcessTouchInputs(WindowsTouchInput.NativeTouch[] samples)
+        {
+            if(!Conventional)
+                foreach(var s in samples)
+                    if((s.flags&WindowsTouchInput.Down)!=0)
+                        input.TrackKeyDown((int)s.id,(int)Math.Round(s.x/100.0)-screen.X,(int)Math.Round(s.y/100.0)-screen.Y);
+            bool redraw=false;
+            foreach(var s in samples)
+            {
+                int id=(int)s.id;
+                var pt=new Point((int)Math.Round(s.x/100.0)-screen.X,(int)Math.Round(s.y/100.0)-screen.Y);
+                bool down=(s.flags&WindowsTouchInput.Down)!=0,up=(s.flags&WindowsTouchInput.Up)!=0;
+                if(!down && !up && (s.flags&WindowsTouchInput.Move)==0) continue;
+                if(Conventional && down) input.TrackKeyDown(id,pt.X,pt.Y);
+                var key=input.GetContactKey(id);
+                input.Diagnostics.Experiment?.Record(down?"down":up?"up":"move",id,pt.X,pt.Y,
+                    key==null?"BLANK":key.Definition.type.ToString(),s.time+";flags="+s.flags);
+                if(down)
+                {
+                    if(input.TouchDown(id,pt) && settings.TouchSoundEnabled) sound?.RequestTouch();
+                }
+                else input.DistributeEvent(up?KeyAreaEvent.RELEASE:KeyAreaEvent.MOVE,id,pt.X,pt.Y);
+                if((s.flags&WindowsTouchInput.Primary)!=0 && (down||up)) mouse?.SetPrimaryTouch(down);
+                if(down||up) redraw=true;
+            }
+            if(redraw) RefreshVisuals();
+        }
+        private void CancelPointerContacts()
+        {
+            input.CancelContacts();
+            mouse?.SetPrimaryTouch(false);
+            input.Diagnostics.Experiment?.Record("reset",detail:"pointer-contact-cancelled");
+            RefreshVisuals();
         }
         private void Refresh()
         {

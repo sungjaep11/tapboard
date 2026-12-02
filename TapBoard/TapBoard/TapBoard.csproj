@@ -76,6 +76,7 @@
     <Compile Include="KeyboardInputController.cs" />
     <Compile Include="KeyboardLayout.cs" />
     <Compile Include="WindowsTouchInput.cs" />
+    <Compile Include="WindowsPointerInput.cs" />
     <Compile Include="TouchDiagnostics.cs" />
     <Compile Include="TouchExperimentLog.cs" />
     <Compile Include="WindowsKeyboardOutput.cs" />

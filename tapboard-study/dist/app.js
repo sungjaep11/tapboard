@@ -38,7 +38,7 @@ function renderTouchStatus() {
   $('displayCalibration').textContent=Number.isSafeInteger(width) && width>0 && Number.isFinite(widthMm) && widthMm>0?
     '화면 보정 폭 '+widthMm+'mm · 가로 '+width+' '+units:'키보드 연결 후 화면 보정값 자동 감지';
 }
-const VERSION = '1.8.0', SCHEMA = 'tapboard-study/v1';
+const VERSION = '1.9.1', SCHEMA = 'tapboard-study/v1';
 const phrases = {
   en: mackenziePhrases,
   ko: ['오늘은 새로운 문장을 천천히 입력합니다.','키보드 위에 손을 편안하게 올려놓으세요.','작은 변화가 더 나은 경험을 만듭니다.','창문 너머로 따뜻한 햇살이 들어옵니다.','잠시 쉬었다가 다음 문장을 입력하세요.','정확하고 편안하게 타이핑하는 연습을 합니다.','책상 위에 놓인 노트를 펼쳐 보았습니다.','한 걸음씩 나아가면 목표에 도착합니다.']
@@ -121,7 +121,7 @@ function setCue(title,description,icon='↳',resting=false) {
 function setPhase(next) {
   phase=next;
   const running=!!active || !!pendingStart;
-  $('state').textContent=({ready:'자유 연습',waiting:'시작 대기',countdown:'5초 준비',baseline:'레스팅 중',typing:'기록 중',rest:'레스팅 중',done:finalizing?'저장 중':'회차 종료'})[next];
+  $('state').textContent=({ready:'자유 연습',waiting:'시작 대기',typing:'기록 중',rest:'레스팅 중',done:finalizing?'저장 중':'회차 종료'})[next];
   $('state').classList.toggle('active',running);
   const locked=running||finalizing||loadingRecords||deletingRecords||launcherSwitching();
   for (const name of ['connectTouch','touchEnabled','touchThreshold']) $(name).disabled=locked;
@@ -130,9 +130,9 @@ function setPhase(next) {
   $('nextPrompt').hidden=integrated() && running;
   $('rest').disabled=!['typing','rest'].includes(next); $('finish').disabled=!['typing','rest'].includes(next); $('abort').disabled=!running;
   $('rest').textContent=next==='rest'?'▶ 입력 재개':'Ⅱ 레스팅';
-  $('typing').disabled=finalizing || deletingRecords || launcherSwitching() || next==='waiting' || next==='countdown' || next==='baseline' || next==='rest';
+  $('typing').disabled=finalizing || deletingRecords || launcherSwitching() || next==='waiting' || next==='rest';
   $('recordingDot').classList.toggle('live-dot',!!active);
-  $('recordingStatus').textContent=next==='waiting'?(active?'이벤트 기록 중 · 피험자의 시작을 기다리고 있습니다':'피험자의 시작을 기다리고 있습니다'):pendingStart?'준비 중 · 타이머가 끝나면 기록을 시작합니다':active?'이 회차의 이벤트를 기록하고 있습니다':storageBroken?'저장 실패 · 파일로 내보내세요':'기록 대기 중';
+  $('recordingStatus').textContent=next==='waiting'?(active?'이벤트 기록 중 · 피험자의 시작을 기다리고 있습니다':'피험자의 시작을 기다리고 있습니다'):active?'이 회차의 이벤트를 기록하고 있습니다':storageBroken?'저장 실패 · 파일로 내보내세요':'기록 대기 중';
   $('start').innerHTML=next==='done'?'<span>●</span> 다음 회차 로깅':'<span>●</span> 로깅 시작';
   renderLauncherControls();
   renderRecordControls();
@@ -166,7 +166,7 @@ function start() {
     try {run=studyRun || prepareStudyRun();paragraph=prepareParagraph(run);} catch(error) {startProblem(error.message);return;}
   }
   if (!paragraph && $('touchEnabled').checked && (!$('touchThreshold').reportValidity() || !touchLink.status().ok)) {startProblem('자동 측정을 사용하려면 실행 중인 키보드 앱에 먼저 연결하세요.');return;}
-  const fields=paragraph?['participant','block','idleSeconds']:['participant','block','restSeconds','idleSeconds'];
+  const fields=['participant','block','idleSeconds'];
   for (const name of fields) {
     if (!$(name).reportValidity()) return;
   }
@@ -179,35 +179,31 @@ function start() {
   beginRecording(paragraph,prompt);
 }
 function beginRecording(paragraph,prompt,participantStart=null) {
-  origin=performance.now();renderedAt=0;composing=false;$('typing').value='';$('countdown').textContent='';
+  origin=participantStart ?? performance.now();renderedAt=0;composing=false;$('typing').value='';$('countdown').textContent='';
   active={schema:SCHEMA,version:VERSION,id:id(),sessionId:sessionId,trial:nextTrialNumber(),
     participant:$('participant').value.trim(),condition:paragraph?.condition ?? $('condition').value,block:Number($('block').value),
     kind:$('trialKind').value,language:paragraph?'en':$('language').value,...(paragraph?{paragraph}:{}),promptIndex:phraseIndex,prompt,
-    notes:$('notes').value,config:{restMs:paragraph?0:Number($('restSeconds').value)*1000,idleMs:Number($('idleSeconds').value)*1000,touchEnabled:!!paragraph || $('touchEnabled').checked,touchThresholdMs:Number($('touchThreshold').value)},
+    notes:$('notes').value,config:{restMs:0,idleMs:Number($('idleSeconds').value)*1000,touchEnabled:!!paragraph || $('touchEnabled').checked,touchThresholdMs:Number($('touchThreshold').value)},
     startedUnix:Date.now()-time(),startedAt:new Date().toISOString(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone,
     environment:{userAgent:navigator.userAgent,viewport:{width:innerWidth,height:innerHeight},screen:{width:screen.width,height:screen.height},devicePixelRatio:devicePixelRatio},
     status:'running',text:'',events:[],rests:[],participantStartMs:participantStart===null?null:Math.round((participantStart-origin)*1000)/1000,cueMs:null,lastSavedMs:0};
-  // Paragraph recording starts after preparation; retain the earlier click relative to that origin.
+  // Paragraph recording is anchored to the participant's Start click, with no preparation delay.
   if(active.participantStartMs!==null) logEvent('participant_start',{t:active.participantStartMs,utc:new Date(active.startedUnix+active.participantStartMs).toISOString()});
   logEvent('trial_start');$('trialLabel').textContent=`TRIAL ${String(active.trial).padStart(2,'0')}`;
   if(paragraph) startParagraph();
   else {
-    setPhase('waiting');setCue('준비되면 시작 버튼을 눌러 주세요','피험자가 시작을 누르면 타이머와 시작 전 레스팅이 시작됩니다.','▶');
+    setPhase('waiting');setCue('준비되면 시작 버튼을 눌러 주세요','피험자가 시작을 누르면 대기 없이 바로 문장을 입력할 수 있습니다.','▶');
     $('begin').focus();
   }
   renderPrompt();renderRecords();persist(active);renderMetrics(active,0);
 }
 function begin() {
   if(phase!=='waiting' || finalizing) return;
-  if(pendingStart) {startCountdown();return;}
-  if(!active) return;
+  if(pendingStart) {startPreparedParagraph();return;}
+  if(!active || document.hidden) return;
   // Keep raw logging and touch timestamps anchored to the original logging start.
   const now=time();active.participantStartMs=now;logEvent('participant_start');
-  if(active.config.restMs>0) {
-    active.rests.push({start:now,end:null,kind:'instructed_baseline'});logEvent('rest_start',{kind:'instructed_baseline'});
-    setPhase('baseline');setCue('손을 편안하게 쉬어 주세요','카운트다운이 끝나면 문장을 입력하세요.','Ⅱ',true);
-    $('countdown').textContent=(active.config.restMs/1000).toFixed(1);
-  } else beginTyping();
+  beginTyping();
   persist(active);renderMetrics(active,now);
 }
 function beginTyping() {
@@ -405,7 +401,7 @@ function showDetail(r) {
   for(const [name,text] of [['프롬프트',r.prompt],['입력 결과',r.text],['조건 메모',r.notes]]){const label=document.createElement('h3'),p=document.createElement('p');label.textContent=name;p.className='detail-text';p.textContent=text||'—';body.append(label,p);}
   if(r.paragraph) {
     const info=document.createElement('p');
-    info.textContent=r.paragraph.home.length?'홈키 접촉 '+r.paragraph.home.map(h=>h.target.toUpperCase()+' → '+(h.actual??'빈 영역')+' ('+fmt(h.deviationMm)+' mm)').join(', '):r.paragraph.homeTask==='none'?'시작 버튼 → 5초 준비 후 기록 시작 · 홈키 찾기 생략':'홈키 접촉 미수집';
+    info.textContent=r.paragraph.home.length?'홈키 접촉 '+r.paragraph.home.map(h=>h.target.toUpperCase()+' → '+(h.actual??'빈 영역')+' ('+fmt(h.deviationMm)+' mm)').join(', '):r.paragraph.homeTask==='none'?(r.paragraph.startCountdownMs>0?`시작 버튼 → ${r.paragraph.startCountdownMs/1000}초 준비 후 기록 시작 · 홈키 찾기 생략`:'시작 버튼 → 즉시 기록 시작 · 홈키 찾기 생략'):'홈키 접촉 미수집';
     body.append(info);
     for(const s of P.sentenceMetrics(r,M)){
       const line=document.createElement('p');
@@ -426,7 +422,7 @@ function exportData(kind,chosen=null) {
   if(active) logEvent('export',{kind});
   const all=chosen?JSON.parse(JSON.stringify(chosen)):snapshotRecords(),stamp=new Date().toISOString().replace(/[:.]/g,'-');
   if(!all.length){notify('내보낼 기록이 없습니다.');return;}
-  if(kind==='json')return download(`tapboard-${stamp}.json`,JSON.stringify({schema:SCHEMA,version:VERSION,exportedAt:new Date().toISOString(),definitions:{paragraph:'keyboard geometry in source pixels; three sentences per paragraph; participant Start click before every paragraph triggers 5000 ms preparation, excluded from recording duration and touch capture; recording and the first typing cue start together after preparation; no home-key acquisition; automatic 3000 ms recorded rests between sentences; legacy records retain their original home-key and rest policies; completed strokes entirely within a typing phase with duration >400 ms and cumulative length >1.9 mm; paragraph WPM pooled over individual sentence editing intervals',physicalRest:'new keyboard sources admit contacts by down position inside the visible keyboard rectangle and retain the complete gesture; recordingBounds/recordingPolicy identify the scope; union of sustained TAPPER/BLANK contacts after threshold, clipped to trial and heartbeat-covered intervals; modifier/repeating keys excluded; incomplete coverage explicitly marked',touchClock:'same-PC UTC anchors, monotonic elapsed time; native and browser clock jumps over 50ms flagged; 250ms polling affects display only',rest:'instructed intervals; not physical contact detection',wpm:'max(0,NFC character count - 1) / 5 / minutes(first insertion to last committed edit); rests included',accuracy:'100 * (1 - Levenshtein(target, text) / max(length(target), length(text)))',idle:'full typing-key gaps >= threshold, excluding instructed rest intervals',timestamps:'monotonic milliseconds from recording start; UTC anchored to recording start; paragraph participant_start may precede zero',participantStart:'participant_start_ms marks the Start click; task_duration_ms and first_key_after_participant_start_ms exclude waiting before the click; paragraph values include the 5000 ms preparation, with a negative participant_start_ms relative to recording start; null if not started or unavailable in older records',ime:'composition snapshots retained; text commits counted after composition',storage:'local browser; active checkpoints approximately every 1 second'},trials:all.map(r=>r.paragraph?{...r,sentenceMetrics:P.sentenceMetrics(r,M),explorationStrokes:P.strokeSummary(r)}:r)},null,2),'application/json');
+  if(kind==='json')return download(`tapboard-${stamp}.json`,JSON.stringify({schema:SCHEMA,version:VERSION,exportedAt:new Date().toISOString(),definitions:{paragraph:'keyboard geometry in source pixels; three sentences per paragraph; participant Start click before every paragraph immediately starts recording and the first typing cue; waiting before the click is excluded from recording duration and touch capture; startCountdownMs is 0 for new records; no home-key acquisition; automatic 3000 ms recorded rests between sentences; legacy records retain their original preparation, home-key and rest policies; completed strokes starting inside the recorded keyboard bounds and entirely within a typing phase, with duration >400 ms and cumulative length >1.9 mm; historical bounds fall back to stored key rectangles; admitted full paths are retained in exports, while maps show only portions inside the keyboard; paragraph WPM pooled over individual sentence editing intervals',physicalRest:'new keyboard sources admit contacts by down position inside the visible keyboard rectangle and retain the complete gesture; recordingBounds/recordingPolicy identify the scope; union of sustained TAPPER/BLANK contacts after threshold, clipped to trial and heartbeat-covered intervals; modifier/repeating keys excluded; incomplete coverage explicitly marked',touchClock:'same-PC UTC anchors, monotonic elapsed time; native and browser clock jumps over 50ms flagged; 250ms polling affects display only',rest:'instructed intervals; not physical contact detection',wpm:'max(0,NFC character count - 1) / 5 / minutes(first insertion to last committed edit); rests included',accuracy:'100 * (1 - Levenshtein(target, text) / max(length(target), length(text)))',idle:'full typing-key gaps >= threshold, excluding instructed rest intervals',timestamps:'monotonic milliseconds from recording start; UTC anchored to recording start; new paragraph participant_start is zero; historical preparation records may have negative participant_start',participantStart:'participant_start_ms marks the Start click; task_duration_ms and first_key_after_participant_start_ms exclude waiting before the click; new paragraph participant_start_ms is zero and has no preparation delay; historical records preserve their original preparation and negative participant_start_ms; null if not started or unavailable in older records',ime:'composition snapshots retained; text commits counted after composition',storage:'local browser; active checkpoints approximately every 1 second'},trials:all.map(r=>r.paragraph?{...r,sentenceMetrics:P.sentenceMetrics(r,M),explorationStrokes:P.strokeSummary(r)}:r)},null,2),'application/json');
   const rows=kind==='summary'?all.map(r=>{
     const {idle_intervals,physical_rest_intervals,touch_coverage_intervals,touch_issues,...metrics}=r.metrics||summary(r);
     return {schema:r.schema,trial_id:r.id,session_id:r.sessionId,participant:r.participant,condition:r.condition,keyboard:r.paragraph?.keyboard,surface:r.paragraph?.surface,run_id:r.paragraph?.runId,paragraph_number:r.paragraph?.number,paragraph_count:r.paragraph?.count,block:r.block,trial:r.trial,kind:r.kind,status:r.status,language:r.language,started_at:r.startedAt,ended_at:r.endedAt,timezone:r.timezone,prompt:r.prompt,transcription:r.text,notes:r.notes,idle_threshold_ms:r.config.idleMs,baseline_rest_ms:r.config.restMs,...metrics,...(r.paragraph?{home_left_target_mm:r.paragraph.home[0]?.deviationMm,
@@ -524,14 +520,9 @@ window.addEventListener('focus',()=>logEvent('window_focus'));
 document.addEventListener('visibilitychange',()=>{logEvent(document.hidden?'hidden':'visible');if(active)persist(active);});
 window.addEventListener('beforeunload',e=>{if(active||pendingStart||finalizing||deletingRecords){if(active){logEvent('unload_attempt');persist(active);}e.preventDefault();e.returnValue='';}});
 setInterval(()=>{
-  advanceStartCountdown();
   if(!active)return;
   const now=time();
-  // Only show the cue when the participant can actually see it. Background time remains logged.
-  if(phase==='baseline') {
-    const left=Math.max(0,active.config.restMs-(now-active.participantStartMs));$('countdown').textContent=(left/1000).toFixed(1);
-    if(left===0&&!document.hidden)beginTyping();
-  }else if(phase==='rest')$('countdown').textContent=((now-active.rests.at(-1).start)/1000).toFixed(1);
+  if(phase==='rest')$('countdown').textContent=((now-active.rests.at(-1).start)/1000).toFixed(1);
   advanceStudyTimer(now);
   if(now-renderedAt>=200||now<renderedAt){renderMetrics(active,now);renderedAt=now;}
 },100);
